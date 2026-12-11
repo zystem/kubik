@@ -61,3 +61,26 @@ for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
     assert out.endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l"), (sig, out[-30:])
     assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 128 + sig, (sig, status)
 print("cursor and screen restored after SIGINT, SIGTERM, SIGHUP")
+
+def blinking():
+    """Lets build/proto run 1.4 s: frames must alternate, the alarm colour only in some of them."""
+    import select
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv("build/proto", ["build/proto"])
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+    out = b""
+    end = time.time() + 1.4
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            out += os.read(fd, 1 << 20)
+    os.kill(pid, signal.SIGTERM)
+    os.waitpid(pid, 0)
+    return [f for f in out.split(b"\x1b[H")[1:]]
+
+frames = blinking()
+lit = [b"\x1b[48;2;215;35;35;" in f for f in frames]
+assert len(frames) >= 3, len(frames)
+assert any(lit) and not all(lit), lit
+assert all(a != b for a, b in zip(lit, lit[1:])), "frames do not alternate: %s" % lit
+print("blinking: %d frames, alternating %s" % (len(frames), lit))

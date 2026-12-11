@@ -16,6 +16,7 @@ type
     name: string
     value: float          ## CPU in cores or memory in GiB
     fill: float           ## use / request, 0..1
+    evict: bool           ## the descheduler would evict it: blinks
 
 var seed = 12345'u32
 proc rnd(): float =
@@ -39,7 +40,7 @@ proc fakePods(total: float): seq[Pod] =
   var sum = 0.0
   for i in 0 ..< n:
     let v = 0.02 + rnd() * rnd()
-    result.add Pod(name: names[i mod names.len] & "-" & $(i + 1), value: v, fill: rnd())
+    result.add Pod(name: names[i mod names.len] & "-" & $(i + 1), value: v, fill: rnd(), evict: i mod 7 == 3)
     sum += v
   for p in result.mitems: p.value = p.value / sum * total     # fill `total` of the node
   for i in 0 ..< result.len:                                  # biggest first
@@ -160,8 +161,8 @@ proc main() =
   const gutter = 4                       # "CPU " / "RAM " on the left
   let width = cols - gutter              # cells of one line of a strip
   let cells = width * rows
-  var screen: seq[string]
   const nameWidth = 12                   # "node-1" and a gap; the gauges start here
+  const alarm: Rgb = [215'u8, 35'u8, 35'u8]   # the colour a blinking strip swaps to
   proc gauge(label: string, frac: float, width: int, plain: bool): string =
     ## A bar of `width` cells, filled to `frac`, with "CPU 67%" written into it.
     let text = label & " " & $int(frac * 100 + 0.5) & "%"
@@ -176,55 +177,69 @@ proc main() =
       else:
         result.add veil & "\e[38;2;210;210;210m" & $ch
     if not plain: result.add "\e[0m"
+  # the data and the colours are made once; only the blinking changes between frames
+  type NodeData = object
+    name: string
+    used: array[2, float]
+    pods: array[2, seq[Pod]]
+    cs: array[2, seq[Cell]]
+    colors: array[2, seq[Rgb]]
+  var data: seq[NodeData]
   for n in 0 ..< nodes:
-    var podsOf: array[2, seq[Pod]]
-    var used: array[2, float]
+    var d = NodeData(name: "node-" & $(n + 1))
     for what in 0 .. 1:
       let share = 0.45 + rnd() * 0.45      # used share of the node
-      podsOf[what] = fakePods(share)
-      for p in podsOf[what]: used[what] += p.value
-    let name = "node-" & $(n + 1)
-    let barsWidth = cols - nameWidth
-    let cpuW = (barsWidth - 1) div 2        # half and half, one cell between
-    let ramW = barsWidth - 1 - cpuW
-    let head = (if plain: name else: "\e[38;2;230;230;230m" & name & "\e[0m") &
-               " ".repeat(nameWidth - name.len) & gauge("CPU", used[0], cpuW, plain) &
-               " " & gauge("RAM", used[1], ramW, plain)
-    screen.add head
-    var prevCs: seq[Cell]
-    var prevCols: seq[Rgb]
+      d.pods[what] = fakePods(share)
+      for p in d.pods[what]: d.used[what] += p.value
     for what in 0 .. 1:
-      let pods = podsOf[what]
-      let cs = strip(pods, 1.0, cells, width)
-      let colors = colorsFor(cs, pods.len, width, prevCs, prevCols, rows)
-      prevCs = cs
-      prevCols = colors
-      let tag = if what == 0: "CPU " else: "RAM "
-      for r in 0 ..< rows:
-        var line = ""
-        let left = if r == 0: tag else: "    "
-        line.add (if plain: left else: "\e[38;2;150;150;160m" & left & "\e[0m")
-        for x in 0 ..< width:
-          let c = cs[r * width + x]
-          if plain:
-            line.add (if c.pod < 0: '.' else: (if c.ch == ' ': '_' else: c.ch))
-          elif c.pod < 0:
-            line.add veil & " "
-          else:
-            let col = colors[c.pod]
-            line.add "\e[48;2;" & $col[0] & ";" & $col[1] & ";" & $col[2] & ";38;2;20;20;20m" & $c.ch
-        screen.add (if plain: line else: line & "\e[0m")
-    screen.add ""
+      d.cs[what] = strip(d.pods[what], 1.0, cells, width)
+      d.colors[what] = colorsFor(d.cs[what], d.pods[what].len, width,
+                                 (if what == 1: d.cs[0] else: @[]), (if what == 1: d.colors[0] else: @[]), rows)
+    data.add d
+  proc render(blink: bool): seq[string] =
+    for d in data:
+      let barsWidth = cols - nameWidth
+      let cpuW = (barsWidth - 1) div 2        # half and half, one cell between
+      let ramW = barsWidth - 1 - cpuW
+      result.add (if plain: d.name else: "\e[38;2;230;230;230m" & d.name & "\e[0m") &
+                 " ".repeat(nameWidth - d.name.len) & gauge("CPU", d.used[0], cpuW, plain) &
+                 " " & gauge("RAM", d.used[1], ramW, plain)
+      for what in 0 .. 1:
+        let cs = d.cs[what]
+        let tag = if what == 0: "CPU " else: "RAM "
+        for r in 0 ..< rows:
+          var line = ""
+          let left = if r == 0: tag else: "    "
+          line.add (if plain: left else: "\e[38;2;150;150;160m" & left & "\e[0m")
+          for x in 0 ..< width:
+            let c = cs[r * width + x]
+            if plain:
+              line.add (if c.pod < 0: '.' else: (if c.ch == ' ': '_' else: c.ch))
+            elif c.pod < 0:
+              line.add veil & " "
+            else:
+              let alarmNow = blink and d.pods[what][c.pod].evict
+              let col = if alarmNow: alarm else: d.colors[what][c.pod]
+              let fg = if alarmNow: "255;255;255" else: "20;20;20"
+              line.add "\e[48;2;" & $col[0] & ";" & $col[1] & ";" & $col[2] & ";38;2;" & fg & "m" & $c.ch
+          result.add (if plain: line else: line & "\e[0m")
+      result.add ""
   if plain:
-    echo screen.join("\n")
+    echo render(false).join("\n")
     return
   for sig in [SIGINT, SIGTERM, SIGHUP]: signal(sig, restoreAndQuit)
   addExitProc(proc () {.noconv.} = stdout.write restoreTerminal; stdout.flushFile())
-  stdout.write "\e[?1049h\e[2J\e[?25l\e[H"
-  stdout.write screen.join("\r\n")
-  stdout.write "\e[", termRows, ";1H\e[38;2;200;200;200m", cols, "x", termRows,
-               ", strips of ", rows, " lines. Enter to leave.\e[0m"
-  stdout.flushFile()
+  stdout.write "\e[?1049h\e[2J\e[?25l"
+  var phase = false
+  while true:
+    # one write for the whole frame, from the top, without clearing: no flicker
+    stdout.write "\e[H", render(phase).join("\r\n"),
+                 "\e[", termRows, ";1H\e[38;2;200;200;200m", cols, "x", termRows,
+                 ", strips of ", rows, " lines. Blinking: the descheduler would evict. Enter to leave.\e[0m"
+    stdout.flushFile()
+    var fds = TPollfd(fd: 0, events: POLLIN)
+    if poll(addr fds, 1, 500) > 0: break     # a key or end of input
+    phase = not phase
   discard stdin.readLine()
 
 main()
