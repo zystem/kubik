@@ -42,3 +42,6 @@ for y, row in enumerate(grid):
             if n == VEIL or n == c: continue
             pairs += 1; worst = min(worst, dist(c, n))
 print("different neighbour pairs: %d, smallest distance: %.0f" % (pairs, worst))
+# measured 2026-12-11: 501 pairs, smallest distance 293; the palette must keep neighbours clearly apart
+assert pairs > 300, "too few neighbour pairs measured: %d" % pairs
+assert worst >= 250, "neighbouring strips are too alike: smallest distance %.0f" % worst

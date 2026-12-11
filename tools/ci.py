@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Build kubik and run its tests, as CI does; the verdict comes from JUnit XML
+files, read with an XML parser, and from the exit status of every program.
+
+    python3 -I tools/ci.py [--install-nim DIR] [--unittest2 DIR]
+
+--install-nim DIR  download Nim NIM_VERSION into DIR (checked against its
+                   SHA-256 below) and use it; without it `nim` from PATH.
+--unittest2 DIR    a checkout of nim-unittest2 to build with; without it the
+                   commit pinned below is fetched into build/deps/unittest2.
+
+What runs:
+  1. every tests/t_*.nim, built with warnings that are errors, run with
+     --xml:build/<name>.xml (unittest2 writes the JUnit file);
+  2. the prototype build/proto, built in release mode;
+  3. the pty checks tests/smoke_proto.py and tests/check_colours.py against it;
+     this script writes their result as build/smoke.xml (one case each) and
+     reads it back like the others.
+A program fails when it does not build, exits with a status other than 0,
+when its XML is missing or not well-formed, holds no test case, or a case
+failed, had an error or was skipped. Exit status 0 only when all passed.
+"""
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+NIM_VERSION = "2.4.0"
+NIM_SHA256 = "23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743"
+NIM_URL = f"https://nim-lang.org/download/nim-{NIM_VERSION}-linux_x64.tar.xz"
+UNITTEST2_REPO = "https://github.com/status-im/nim-unittest2"
+UNITTEST2_COMMIT = "19701632b4f287b3012a5e435a9d829b0f66c605"   # 0.3.0, as kubik.nimble requires
+TEST_TIMEOUT = 600          # seconds per program
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build"
+
+# Warnings that are errors: a change that adds one of them does not build.
+STRICT_WARNINGS = "Deprecated UnusedImport XIsNeverRead UnreachableCode ResultShadowed GcUnsafe".split()
+
+
+def run(cmd, **kw):
+    print("+", " ".join(str(c) for c in cmd), flush=True)
+    subprocess.run(cmd, check=True, **kw)
+
+
+def install_nim(dest: Path) -> Path:
+    nim = dest / f"nim-{NIM_VERSION}" / "bin" / "nim"
+    if nim.exists():
+        return nim
+    dest.mkdir(parents=True, exist_ok=True)
+    archive = dest / f"nim-{NIM_VERSION}.tar.xz"
+    print("+ download", NIM_URL, flush=True)
+    req = urllib.request.Request(NIM_URL, headers={"User-Agent": "kubik-ci"})   # the site refuses Python's own
+    with urllib.request.urlopen(req, timeout=120) as r, open(archive, "wb") as f:
+        shutil.copyfileobj(r, f)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if digest != NIM_SHA256:
+        sys.exit(f"ci: {NIM_URL}: SHA-256 {digest}, expected {NIM_SHA256}")
+    with tarfile.open(archive) as t:
+        t.extractall(dest, filter="data")
+    archive.unlink()
+    if not nim.exists():
+        sys.exit(f"ci: {nim} not found in the archive")
+    return nim
+
+
+def fetch_unittest2(dest: Path) -> Path:
+    if (dest / ".git").exists():
+        head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if head == UNITTEST2_COMMIT:
+            return dest
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    run(["git", "-C", dest, "init", "-q"])
+    run(["git", "-C", dest, "fetch", "-q", "--depth", "1", UNITTEST2_REPO, UNITTEST2_COMMIT])
+    run(["git", "-C", dest, "checkout", "-q", "FETCH_HEAD"])
+    return dest
+
+
+def check_xml(path: Path) -> list:
+    """Problems found in one JUnit file; empty when it passed."""
+    if not path.exists():
+        return [f"{path.name} is missing"]
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as e:
+        return [f"{path.name} is not well-formed: {e}"]
+    cases = list(root.iter("testcase"))
+    if not cases:
+        return [f"{path.name} holds no test case"]
+    problems = []
+    for c in cases:
+        for child in c:
+            if child.tag in ("failure", "error", "skipped"):
+                msg = (child.get("message") or child.text or "").strip().splitlines()
+                problems.append(f"{c.get('name')}: {child.tag}: {msg[0] if msg else ''}")
+    print(f"ci: {path.name}: {len(cases)} cases, {len(problems)} not passed", flush=True)
+    return problems
+
+
+def write_junit(path: Path, suite: str, results: list) -> None:
+    """results: (name, seconds, problem or None)."""
+    root = ET.Element("testsuite", name=suite, tests=str(len(results)),
+                      failures=str(sum(1 for r in results if r[2])))
+    for name, secs, problem in results:
+        case = ET.SubElement(root, "testcase", name=name, time=f"{secs:.2f}")
+        if problem:
+            ET.SubElement(case, "failure", message=problem)
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--install-nim", type=Path)
+    ap.add_argument("--unittest2", type=Path)
+    a = ap.parse_args()
+
+    BUILD.mkdir(exist_ok=True)
+    nim = str(install_nim(a.install_nim.resolve())) if a.install_nim else "nim"
+    unittest2 = a.unittest2.resolve() if a.unittest2 else fetch_unittest2(BUILD / "deps" / "unittest2")
+    strict = [f"--warningAsError:{n}:on" for n in STRICT_WARNINGS]
+    common = [nim, "c", "--hints:off", "--threads:on", "--mm:orc", f"--path:{ROOT / 'src'}", f"--path:{unittest2}", *strict]
+    run([nim, "--version"])
+
+    failed = {}
+    tests = sorted((ROOT / "tests").glob("t_*.nim"))
+    if not tests:
+        sys.exit("ci: no tests/t_*.nim")
+    for t in tests:
+        name = t.stem
+        exe = BUILD / name
+        xml = BUILD / f"{name}.xml"
+        xml.unlink(missing_ok=True)
+        try:
+            run(common + [f"--nimcache:{BUILD / 'nimcache' / name}", f"-o:{exe}", t], cwd=ROOT)
+        except subprocess.CalledProcessError:
+            failed[name] = ["build failed"]
+            continue
+        print("+", exe, f"--xml:{xml}", flush=True)
+        try:
+            status = subprocess.run([exe, f"--xml:{xml}"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            status = None
+        problems = check_xml(xml)
+        if status != 0:
+            problems.insert(0, "timed out" if status is None else f"exit status {status}")
+        if problems:
+            failed[name] = problems
+
+    # the prototype and its pty checks
+    proto = BUILD / "proto"
+    try:
+        run([nim, "c", "--hints:off", "--warnings:on", "-d:release", "--mm:orc", f"--nimcache:{BUILD / 'nimcache' / 'proto'}",
+             f"-o:{proto}", ROOT / "src" / "proto.nim"], cwd=ROOT)
+    except subprocess.CalledProcessError:
+        failed["proto"] = ["build failed"]
+    else:
+        results = []
+        for script in ("smoke_proto.py", "check_colours.py"):
+            started = time.time()
+            print("+ python3 -I", f"tests/{script}", flush=True)
+            try:
+                status = subprocess.run([sys.executable, "-I", f"tests/{script}"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
+                problem = None if status == 0 else f"exit status {status}"
+            except subprocess.TimeoutExpired:
+                problem = "timed out"
+            results.append((script, time.time() - started, problem))
+        xml = BUILD / "smoke.xml"
+        xml.unlink(missing_ok=True)
+        write_junit(xml, "pty checks", results)
+        problems = check_xml(xml)
+        if problems:
+            failed["smoke"] = problems
+
+    print()
+    for name, problems in failed.items():
+        for p in problems:
+            print(f"ci: FAIL {name}: {p}")
+    total = len(tests) + 2
+    print(f"ci: {total - len(failed)} of {total} programs passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
