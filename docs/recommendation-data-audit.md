@@ -1,0 +1,26 @@
+# kubik audit for resource recommendations
+
+Reviewed on 2026-12-11 against working tree HEAD `ea3d6e6`, including the local research notes. Scope covers the usage adapters, topology model and their suitability for request and limit recommendations. The [terminal prototype](../src/proto.nim) renders synthetic data. The findings below concern the adapters and future sizing decisions. No production cluster was queried.
+
+## Findings in priority order
+
+1. **High — long Ringstore queries silently lose older history.** [keyQuery and newRingstoreSource](../src/kubik/ringstore.nim) enumerate the whole raw series catalogue and request ranges with only key and time bounds. The server defaults to level 0 and last. A fourteen-day query can therefore return roughly seven days with default retention. The adapter also ignores the requested step. Carry resolution, coverage and aggregation semantics in the history result. For memory peaks, read retained coarse maxima in the older interval and raw values in the recent interval with an explicit boundary. Mark unavailable intervals. Regression case: the largest peak lies ten days ago and the pod has since been deleted. Ringstore also needs level-aware key discovery.
+2. **High — container-level sizing lacks a stable input identity.** The [usage contract](../src/kubik/usage.nim) identifies a series by namespace and pod. The Ringstore adapter selects pod totals. The [PromQL defaults](../src/kubik/promql.nim) sum by namespace and pod. Two containers using 900 MiB and 100 MiB yield one total with no basis for assigning either limit. Add container and instance identity before introducing per-container recommendations, and compute CPU rates before grouping. Test a restart and a rollout with overlapping replicas.
+3. **High — effective requests omit concurrent sidecars and pod overhead.** [parsePod](../src/kubik/topology.nim) takes the larger of the regular-container sum and the largest init request. A restartable init sidecar requesting 200m alongside a 500m application yields a reported 500m against a concurrent request of 700m, even before overhead. Account for restartable init containers in execution order, pod overhead and supported pod-level resource settings. Verify the resulting total against scheduler accounting before labelling node capacity as available.
+4. **Medium — missing metrics can become measured zeroes.** The [PromQL instant adapter](../src/kubik/promql.nim) merges two independent result sets into numeric fields initialized to zero. A pod with a memory sample and no CPU result acquires zero CPU. The [Metrics API adapter](../src/kubik/metricsk8s.nim) likewise substitutes zero for a missing quantity. Represent availability per resource. Regression case: a RAM-only response must still display memory, and CPU sizing must abstain.
+5. **Medium — names can invent a Deployment owner.** [deploymentOf and parsePod](../src/kubik/topology.nim) strip any alphanumeric suffix following a hyphen from a ReplicaSet name. A standalone ReplicaSet named `batch-blue` is grouped under a fictitious Deployment named `batch`. Resolve the ReplicaSet's controlling owner reference and preserve the ReplicaSet identity when resolution is unavailable. Test standalone and Deployment-owned ReplicaSets with similar names.
+
+## Retention requirements by recommendation
+
+| Recommendation | Data kubik needs |
+|---|---|
+| 14-day CPU request based on p95 | For a p95 of 10-second rates, use a Ringstore installation retaining raw data for at least 14 days. The default raw horizon is seven days. Report the observed coverage if the requested interval is incomplete. If the policy uses longer rate intervals, apply the same interval across the full history and label it in the result. |
+| 30-day memory peak | The default seven days of raw data and thirty days of coarse data suffice for observed maxima over complete buckets. Query older buckets with `agg=max`, discover series for replaced pods and identify the bucket containing the peak. Round displayed values after computing the recommendation. |
+| Lowering an OOM floor after 30 quiet days | Require evidence that the container ran with adequate observation coverage and representative load. Keep the OOM, the effective limit and the floor decision available beyond the metric window. A scaled-to-zero month provides no evidence for lowering the floor. |
+| Comparing monthly runs | Trial a 90-day history with five-minute buckets and preserved memory peaks. Compare recommendations with those from raw observations on the same workload, including short CPU bursts. Measure storage cost before making the longer horizon a requirement. |
+
+## Verification and next integration test
+
+All four unit suites were compiled and run directly using Nim with threads and ORC. All 14 tests passed. The package-level nimble command could not resolve its kubeclient dependency in the local environment. These are unit results, with no live source comparison or end-to-end recommendation run.
+
+Start integration coverage with a retained 620 MiB memory spike on a replaced container. Query an interval crossing raw expiry. Check the peak, its container attribution, bucket resolution and reported gaps. Separately verify that a missing CPU observation cannot produce a CPU recommendation.

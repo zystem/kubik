@@ -6,9 +6,8 @@ import kubeclient/[config, transport, types]
 import ./usage
 
 proc viaKubeApi*(cfg: ClusterConfig): Fetch =
-  ## GETs `apiBase & path`. Used with the proxy path of a Service, e.g.
-  ## `/api/v1/namespaces/victoriametrics/services/victoriametrics:8428/proxy`
-  ## as the base path of a source.
+  ## GETs `apiBase & path`: the Kubernetes API itself, the aggregated APIs
+  ## (metrics.k8s.io, ringstore.zystem.io) and the topology lists.
   let send = newTransport(cfg)
   let base = cfg.apiBase
   result = proc (path: string): Reply {.gcsafe.} =

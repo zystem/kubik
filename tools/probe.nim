@@ -1,14 +1,13 @@
+## Checks by hand against a cluster (not a test), through `kubectl proxy`:
+##   probe <proxy base, e.g. http://127.0.0.1:8001> metrics     the metrics.k8s.io API (metrics-server or ringstore)
+##   probe <proxy base> topology                                nodes and pods from the Kubernetes API
 import std/[algorithm, os, sequtils, strutils, times]
-## with the most CPU and the history of the first one. A check by hand, not a test.
-##   probe <proxy base, e.g. http://127.0.0.1:8001> <path to the server's proxy> [vm|prom]
-##   probe <proxy base> metrics        the metrics.k8s.io API (metrics-server or ringstore)
-import std/[algorithm, os, strutils, times]
 import kubeclient/config
-import kubik/[usage, promql, fetch, metricsk8s, topology]
+import kubik/[usage, fetch, metricsk8s, topology]
 
 let args = commandLineParams()
 if args.len < 2:
-  quit "usage: probe <apiBase> <basePath> [vm|prom]"
+  quit "usage: probe <apiBase> metrics|topology"
 if args[1] == "topology":
   let t = readTopology(viaKubeApi(devConfig(args[0])))
   echo t.nodes.len, " nodes, ", t.pods.len, " pods"
@@ -23,9 +22,8 @@ if args[1] == "topology":
   owners.sort()
   echo "owners: ", owners.deduplicate(isSorted = true).mapIt(it & " " & $owners.count(it)).join(", ")
   quit 0
-let flavour = if args.len > 2 and args[2] == "prom": fPrometheus else: fVictoria
-let src = if args[1] == "metrics": newMetricsApiSource(viaKubeApi(devConfig(args[0])))
-          else: newPromSource(viaKubeApi(devConfig(args[0])), defaultConfig(flavour, args[1]))
+if args[1] != "metrics": quit "usage: probe <apiBase> metrics|topology"
+let src = newMetricsApiSource(viaKubeApi(devConfig(args[0])))
 var u = src.now()
 echo src.name, ": ", u.len, " pods"
 u.sort(proc (a, b: PodUsage): int = cmp(b.cpu, a.cpu))
