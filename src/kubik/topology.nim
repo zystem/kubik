@@ -32,6 +32,7 @@ type
   Topology* = object
     nodes*: seq[NodeInfo]
     pods*: seq[PodInfo]
+    notes*: seq[string]                  ## what could not be read (e.g. ReplicaSets); the screen shows it
 
 proc str(n: JsonNode, key: string): string =
   if n.kind == JObject and n.hasKey(key) and n[key].kind == JString: n[key].getStr else: ""
@@ -88,12 +89,61 @@ proc parseNode*(n: JsonNode): NodeInfo =
   for t in elems(field(n, "spec", "taints")):
     result.taints.add Taint(key: str(t, "key"), value: str(t, "value"), effect: str(t, "effect"))
 
-proc deploymentOf(replicaSet: string): string =
-  ## "web-7d9f8c6b5" -> "web"; a name without a hash stays a ReplicaSet (""): the hash has no dash.
-  let i = replicaSet.rfind('-')
-  if i > 0 and i < replicaSet.high and replicaSet[i + 1 .. ^1].allCharsInSet(Letters + Digits): replicaSet[0 ..< i] else: ""
+proc controllerOf(meta: JsonNode): tuple[kind, name: string] =
+  ## The controlling owner reference, if there is one.
+  for o in elems(field(meta, "ownerReferences")):
+    if o.hasKey("controller") and not o["controller"].getBool: continue
+    return (str(o, "kind"), str(o, "name"))
 
-proc parsePod*(p: JsonNode): PodInfo =
+type ReplicaSetOwners* = Table[string, string]   ## "namespace/name" of a ReplicaSet -> its Deployment
+
+proc replicaSetOwners*(items: seq[JsonNode]): ReplicaSetOwners =
+  ## Only a ReplicaSet whose controller is a Deployment is listed; a standalone
+  ## one (or one of anything else) is not, and keeps its own identity.
+  for rs in items:
+    let meta = field(rs, "metadata")
+    let c = controllerOf(meta)
+    if c.kind == "Deployment":
+      result[str(meta, "namespace") & "/" & str(meta, "name")] = c.name
+
+proc podTotal(spec: JsonNode, section, res: string): float =
+  ## What the scheduler adds up (resourcehelper.PodRequests): all containers,
+  ## plus the restartable init containers (sidecars), which run beside them;
+  ## an init container that runs alone counts with the sidecars started before
+  ## it, and the pod needs the larger of the two. Pod-level resources replace
+  ## the sum; overhead is added.
+  var total = 0.0
+  for c in elems(field(spec, "containers")):
+    total += qty(field(c, "resources", section), res)
+  var sidecars = 0.0
+  var initPeak = 0.0
+  for c in elems(field(spec, "initContainers")):
+    let r = qty(field(c, "resources", section), res)
+    if str(c, "restartPolicy") == "Always":
+      total += r
+      sidecars += r
+      initPeak = max(initPeak, sidecars)
+    else:
+      initPeak = max(initPeak, r + sidecars)
+  result = max(total, initPeak)
+  let podLevel = field(spec, "resources", section)
+  if podLevel.kind == JObject and podLevel.hasKey(res): result = qty(podLevel, res)
+  result += qty(field(spec, "overhead"), res)
+
+proc allLimited(spec: JsonNode, res: string): bool =
+  ## A pod has a limit only when every container that keeps running (the
+  ## containers and the sidecars) has one, or the pod itself has one.
+  let podLevel = field(spec, "resources", "limits")
+  if podLevel.kind == JObject and podLevel.hasKey(res): return true
+  var any = false
+  for c in elems(field(spec, "containers")):
+    any = true
+    if qty(field(c, "resources", "limits"), res) == 0: return false
+  for c in elems(field(spec, "initContainers")):
+    if str(c, "restartPolicy") == "Always" and qty(field(c, "resources", "limits"), res) == 0: return false
+  any
+
+proc parsePod*(p: JsonNode, replicaSets = ReplicaSetOwners()): PodInfo =
   let meta = field(p, "metadata")
   let spec = field(p, "spec")
   result.id = PodRef(ns: str(meta, "namespace"), pod: str(meta, "name"))
@@ -105,39 +155,34 @@ proc parsePod*(p: JsonNode): PodInfo =
   result.mirror = field(meta, "annotations").kind == JObject and field(meta, "annotations").hasKey("kubernetes.io/config.mirror")
   result.ownerKind = "Pod"
   result.ownerName = result.id.pod
-  for o in elems(field(meta, "ownerReferences")):
-    if o.hasKey("controller") and not o["controller"].getBool: continue
-    let kind = str(o, "kind")
-    let name = str(o, "name")
-    if kind == "ReplicaSet" and deploymentOf(name).len > 0:
-      result.ownerKind = "Deployment"
-      result.ownerName = deploymentOf(name)
-    else:
-      result.ownerKind = kind
-      result.ownerName = name
-    break
+  let c = controllerOf(meta)
+  if c.kind.len > 0:
+    result.ownerKind = c.kind
+    result.ownerName = c.name
+    if c.kind == "ReplicaSet":
+      let d = replicaSets.getOrDefault(result.id.ns & "/" & c.name)
+      if d.len > 0: (result.ownerKind, result.ownerName) = ("Deployment", d)
   for t in elems(field(spec, "tolerations")):
     result.tolerations.add Toleration(key: str(t, "key"), op: (if str(t, "operator").len > 0: str(t, "operator") else: "Equal"),
                                      value: str(t, "value"), effect: str(t, "effect"))
-  # effective request: the larger of (sum of containers) and (the largest init container)
-  for (res, isMem) in [("cpu", false), ("memory", true)]:
-    var sumReq, sumLim, initReq, initLim = 0.0
-    var limitedAll = true
-    for c in elems(field(spec, "containers")):
-      sumReq += qty(field(c, "resources", "requests"), res)
-      let l = qty(field(c, "resources", "limits"), res)
-      sumLim += l
-      if l == 0: limitedAll = false
-    for c in elems(field(spec, "initContainers")):
-      initReq = max(initReq, qty(field(c, "resources", "requests"), res))
-      initLim = max(initLim, qty(field(c, "resources", "limits"), res))
-    let req = max(sumReq, initReq)
-    let lim = if limitedAll: max(sumLim, initLim) else: 0.0   # one container without a limit: the pod has none
-    if isMem: (result.memReq, result.memLim) = (req, lim) else: (result.cpuReq, result.cpuLim) = (req, lim)
+  result.cpuReq = podTotal(spec, "requests", "cpu")
+  result.memReq = podTotal(spec, "requests", "memory")
+  result.cpuLim = if allLimited(spec, "cpu"): podTotal(spec, "limits", "cpu") else: 0.0
+  result.memLim = if allLimited(spec, "memory"): podTotal(spec, "limits", "memory") else: 0.0
 
 proc readTopology*(fetch: Fetch): Topology =
-  ## Nodes and the pods that still count (not Succeeded, not Failed).
+  ## Nodes and the pods that still count (not Succeeded, not Failed). The
+  ## Deployment of a pod comes from the ReplicaSet's own owner reference; if
+  ## the ReplicaSets cannot be listed, pods keep the ReplicaSet as their owner
+  ## and a note says so.
   for n in pages(fetch, "/api/v1/nodes"): result.nodes.add parseNode(n)
+  var rs: ReplicaSetOwners
+  try:
+    var items: seq[JsonNode]
+    for r in pages(fetch, "/apis/apps/v1/replicasets"): items.add r
+    rs = replicaSetOwners(items)
+  except SourceError as e:
+    result.notes.add "ReplicaSets not read, pods are grouped by ReplicaSet: " & e.msg
   for p in pages(fetch, "/api/v1/pods"):
-    let pod = parsePod(p)
+    let pod = parsePod(p, rs)
     if pod.phase notin ["Succeeded", "Failed"]: result.pods.add pod

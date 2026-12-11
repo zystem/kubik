@@ -28,8 +28,19 @@ suite "metrics.k8s.io source":
     check u[0].id == PodRef(ns: "app", pod: "web-0")
     check abs(u[0].cpu - 0.373456789) < 1e-12
     check u[0].mem == 1024.0 * 1024 * 2
-    check u[1].cpu == 0.0 and u[1].mem == 0.0
+    check u[0].hasCpu and u[0].hasMem
+    check not u[1].hasCpu and not u[1].hasMem      # no containers listed: unknown, not zero
     check not src.hasHistory
+
+  test "a missing quantity is not a zero":
+    let src = newMetricsApiSource(proc (p: string): Reply {.gcsafe.} =
+      (200, """{"items":[{"metadata":{"name":"ram-only","namespace":"app"},"containers":[{"name":"a","usage":{"memory":"2Mi"}}]},
+        {"metadata":{"name":"half","namespace":"app"},"containers":[
+          {"name":"a","usage":{"cpu":"100m","memory":"1Mi"}},{"name":"b","usage":{"memory":"1Mi"}}]}]}"""))
+    let u = src.now()
+    check u[0].hasMem and u[0].mem == 2.0 * 1048576
+    check not u[0].hasCpu                          # CPU sizing must abstain
+    check not u[1].hasCpu and u[1].hasMem and u[1].mem == 2.0 * 1048576
 
   test "errors":
     let notFound = newMetricsApiSource(proc (p: string): Reply {.gcsafe.} = (503, "no endpoints"))
