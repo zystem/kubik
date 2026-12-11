@@ -1,0 +1,50 @@
+## Usage from the `metrics.k8s.io` API: metrics-server, or ringstore with its
+## metrics API on. Current values only, no history.
+
+import std/[json, parseutils, strutils]
+import ./usage
+
+proc quantity*(s: string): float =
+  ## "250m" -> 0.25, "123456n" -> 0.000123456, "1024Ki" -> 1048576, "2" -> 2
+  var v: float
+  let n = parseFloat(s, v)
+  if n == 0: raise newException(SourceError, "not a quantity: " & s)
+  let unit = s[n .. ^1]
+  let k = case unit
+    of "": 1.0
+    of "n": 1e-9
+    of "u": 1e-6
+    of "m": 1e-3
+    of "k": 1e3
+    of "M": 1e6
+    of "G": 1e9
+    of "T": 1e12
+    of "Ki": 1024.0
+    of "Mi": 1048576.0
+    of "Gi": 1073741824.0
+    of "Ti": 1099511627776.0
+    else: raise newException(SourceError, "unknown unit in quantity: " & s)
+  v * k
+
+proc newMetricsApiSource*(fetch: Fetch, name = "metrics.k8s.io"): Usage =
+  result.name = name
+  result.now = proc (): seq[PodUsage] =
+    var r: Reply
+    try: r = fetch("/apis/metrics.k8s.io/v1beta1/pods")
+    except CatchableError as e: raise newException(SourceError, "request failed: " & e.msg)
+    if r.code != 200:
+      raise newException(SourceError, "HTTP " & $r.code & " for the metrics API: " &
+                         r.body[0 ..< min(r.body.len, 200)])
+    var j: JsonNode
+    try: j = parseJson(r.body)
+    except JsonParsingError, ValueError:
+      raise newException(SourceError, "the metrics API did not answer with JSON")
+    if j{"items"}.isNil or j["items"].kind != JArray:
+      raise newException(SourceError, "the metrics API answer has no items")
+    for item in j["items"]:
+      var u = PodUsage(id: PodRef(ns: item{"metadata", "namespace"}.getStr,
+                                  pod: item{"metadata", "name"}.getStr))
+      for c in item{"containers"}:
+        u.cpu += quantity(c{"usage", "cpu"}.getStr("0"))
+        u.mem += quantity(c{"usage", "memory"}.getStr("0"))
+      result.add u
