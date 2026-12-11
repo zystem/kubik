@@ -6,9 +6,11 @@ type
   Metric* = enum mCpu, mMem            ## CPU in cores, memory in bytes
   PodRef* = object
     ns*, pod*: string
+    container*: string                 ## "" = the whole pod; a name = that container only
   PodUsage* = object
     id*: PodRef
     cpu*, mem*: float
+    hasCpu*, hasMem*: bool             ## false: the source gave no number; `cpu`/`mem` are then 0 and mean nothing
   Point* = tuple[t: int64, v: float]   ## unix seconds, value
   Series* = object
     id*: PodRef

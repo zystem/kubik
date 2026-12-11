@@ -6,7 +6,7 @@
 ## "Now" is not read from here: it comes from another source (metrics.k8s.io
 ## answers from ringstore too).
 
-import std/[algorithm, strutils, tables, uri]
+import std/[algorithm, strutils, uri]
 import ./usage
 
 const Group* = "/apis/ringstore.zystem.io/v1alpha1"
@@ -54,16 +54,20 @@ proc get(fetch: Fetch, path: string): string =
 
 proc newRingstoreSource*(fetch: Fetch, current: Usage): Usage =
   ## `current` gives the numbers of now; the history is read from ringstore.
+  ## A `PodRef` with a container name reads that container's series (`ccpu`,
+  ## `cmem`); without one, the pod's own series (`pcpu`, `pmem`). CPU rates are
+  ## computed per series, before anything is put together, so that a counter
+  ## reset in one container or one node never leaks into another.
   result.name = "ringstore (" & current.name & " now)"
   result.now = current.now
   result.history = proc (q: HistoryQuery): seq[Series] {.gcsafe.} =
-    let want = if q.metric == mCpu: "pcpu" else: "pmem"
-    var byPod = initTable[(string, string), seq[SeriesKey]]()
-    for k in parseKeys(get(fetch, Group & "/series")):
-      if k.metric == want: byPod.mgetOrPut((k.ns, k.pod), @[]).add k
+    let allKeys = parseKeys(get(fetch, Group & "/series"))
     for p in q.pods:
+      let metric = (if p.container.len > 0: "c" else: "p") & (if q.metric == mCpu: "cpu" else: "mem")
       var pts: seq[Point]
-      for k in byPod.getOrDefault((p.ns, p.pod)):
+      for k in allKeys:
+        if k.metric != metric or k.ns != p.ns or k.pod != p.pod: continue
+        if p.container.len > 0 and k.container != p.container: continue
         let raw = parseRange(get(fetch, keyQuery(k, q)))
         pts.add (if q.metric == mCpu: cpuRate(raw) else: raw)
       if pts.len == 0: continue

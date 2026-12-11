@@ -1,4 +1,4 @@
-import std/[strutils, tables]
+import std/[json, strutils, tables]
 import unittest2
 import kubik/[usage, topology]
 
@@ -28,6 +28,10 @@ const podsPage2 = """{"metadata":{},"items":[
   "spec":{"nodeName":"n2","containers":[{"name":"c"}]},"status":{"phase":"Running"}},
  {"metadata":{"name":"lonely","namespace":"app"},"spec":{"containers":[{"name":"c"}]},"status":{"phase":"Pending"}}]}"""
 
+const replicaSets = """{"items":[
+ {"metadata":{"name":"web-7d9f8c6b5","namespace":"app","ownerReferences":[{"kind":"Deployment","name":"web","controller":true}]}},
+ {"metadata":{"name":"batch-blue","namespace":"app"}}]}"""
+
 var asked: seq[string]
 
 suite "topology":
@@ -36,9 +40,10 @@ suite "topology":
     let t = readTopology(proc (p: string): Reply {.gcsafe.} =
       {.cast(gcsafe).}: asked.add p
       if p.startsWith("/api/v1/nodes"): (200, nodes)
+      elif p.startsWith("/apis/apps/v1/replicasets"): (200, replicaSets)
       elif "continue=abc%3D%3D" in p: (200, podsPage2)
       else: (200, podsPage1))
-    check asked.len == 3 and asked[2].contains("continue=abc%3D%3D")
+    check asked.len == 4 and asked[3].contains("continue=abc%3D%3D")
     check t.nodes.len == 2
     check t.nodes[0].cpu == 3.92 and t.nodes[0].mem == 7900.0 * 1048576 and t.nodes[0].pods == 110
     check t.nodes[0].ready and not t.nodes[0].unschedulable
@@ -64,3 +69,53 @@ suite "topology":
     expect SourceError: discard readTopology(proc (p: string): Reply {.gcsafe.} = (403, "forbidden"))
     expect SourceError: discard readTopology(proc (p: string): Reply {.gcsafe.} = (200, "[]"))
     expect SourceError: discard readTopology(proc (p: string): Reply {.gcsafe.} = (200, "<html>"))
+
+proc podWith(spec: string, extra = ""): PodInfo =
+  parsePod(parseJson("""{"metadata":{"name":"p","namespace":"app"""" & extra & """},"spec":""" & spec & "}"))
+
+suite "effective requests":
+  test "a sidecar runs beside the application":
+    let p = podWith("""{"containers":[{"name":"app","resources":{"requests":{"cpu":"500m"}}}],
+      "initContainers":[{"name":"side","restartPolicy":"Always","resources":{"requests":{"cpu":"200m"}}}]}""")
+    check abs(p.cpuReq - 0.7) < 1e-9
+
+  test "an init container runs with the sidecars started before it":
+    let p = podWith("""{"containers":[{"name":"app","resources":{"requests":{"cpu":"100m"}}}],
+      "initContainers":[
+        {"name":"side","restartPolicy":"Always","resources":{"requests":{"cpu":"200m"}}},
+        {"name":"mig","resources":{"requests":{"cpu":"1"}}}]}""")
+    check abs(p.cpuReq - 1.2) < 1e-9            # 1 + the sidecar 0.2 beats 0.1 + 0.2
+
+  test "overhead is added, pod-level resources replace the sum":
+    let o = podWith("""{"overhead":{"cpu":"250m","memory":"120Mi"},
+      "containers":[{"name":"a","resources":{"requests":{"cpu":"500m","memory":"100Mi"}}}]}""")
+    check abs(o.cpuReq - 0.75) < 1e-9
+    check abs(o.memReq - 220.0 * 1048576) < 1
+    let l = podWith("""{"resources":{"requests":{"cpu":"2"}},
+      "containers":[{"name":"a","resources":{"requests":{"cpu":"500m"}}}]}""")
+    check abs(l.cpuReq - 2.0) < 1e-9
+
+  test "a sidecar without a limit means the pod has none":
+    let p = podWith("""{"containers":[{"name":"app","resources":{"limits":{"cpu":"1"}}}],
+      "initContainers":[{"name":"side","restartPolicy":"Always"}]}""")
+    check p.cpuLim == 0.0
+
+suite "owners":
+  test "a Deployment comes from the ReplicaSet's owner reference, not from its name":
+    var owners: ReplicaSetOwners
+    owners["app/web-7d9f8c6b5"] = "web"
+    let own = ""","ownerReferences":[{"kind":"ReplicaSet","name":"web-7d9f8c6b5","controller":true}]"""
+    let a = parsePod(parseJson("""{"metadata":{"name":"p","namespace":"app"""" & own & """},"spec":{}}"""), owners)
+    check a.ownerKind == "Deployment" and a.ownerName == "web"
+    let standalone = ""","ownerReferences":[{"kind":"ReplicaSet","name":"batch-blue","controller":true}]"""
+    let b = parsePod(parseJson("""{"metadata":{"name":"q","namespace":"app"""" & standalone & """},"spec":{}}"""), owners)
+    check b.ownerKind == "ReplicaSet" and b.ownerName == "batch-blue"
+
+  test "when the ReplicaSets cannot be listed, pods keep the ReplicaSet and a note says so":
+    let t = readTopology(proc (p: string): Reply {.gcsafe.} =
+      if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/apps/v1/replicasets"): (403, "forbidden")
+      elif "continue=" in p: (200, podsPage2)
+      else: (200, podsPage1))
+    check t.notes.len == 1 and "ReplicaSets not read" in t.notes[0]
+    check t.pods[0].ownerKind == "ReplicaSet" and t.pods[0].ownerName == "web-7d9f8c6b5"

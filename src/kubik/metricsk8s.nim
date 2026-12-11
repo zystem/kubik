@@ -44,7 +44,19 @@ proc newMetricsApiSource*(fetch: Fetch, name = "metrics.k8s.io"): Usage =
     for item in j["items"]:
       var u = PodUsage(id: PodRef(ns: item{"metadata", "namespace"}.getStr,
                                   pod: item{"metadata", "name"}.getStr))
+      var cpuSeen, memSeen, cpuMissing, memMissing = 0
       for c in item{"containers"}:
-        u.cpu += quantity(c{"usage", "cpu"}.getStr("0"))
-        u.mem += quantity(c{"usage", "memory"}.getStr("0"))
+        if c{"usage", "cpu"}.isNil: inc cpuMissing
+        else:
+          u.cpu += quantity(c{"usage", "cpu"}.getStr)
+          inc cpuSeen
+        if c{"usage", "memory"}.isNil: inc memMissing
+        else:
+          u.mem += quantity(c{"usage", "memory"}.getStr)
+          inc memSeen
+      # a number only when every container gave it; a pod with no containers listed has none
+      u.hasCpu = cpuSeen > 0 and cpuMissing == 0
+      u.hasMem = memSeen > 0 and memMissing == 0
+      if not u.hasCpu: u.cpu = 0.0
+      if not u.hasMem: u.mem = 0.0
       result.add u
