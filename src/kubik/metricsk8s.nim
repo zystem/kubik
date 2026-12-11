@@ -1,7 +1,7 @@
 ## Usage from the `metrics.k8s.io` API: metrics-server, or ringstore with its
 ## metrics API on. Current values only, no history.
 
-import std/[json, parseutils, strutils]
+import std/[json, parseutils]
 import ./usage
 
 proc quantity*(s: string): float =
