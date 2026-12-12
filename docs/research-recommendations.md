@@ -290,7 +290,8 @@ the algorithms.
 ## Open questions for the owner
 
 - Default policy for CPU limits: none (KRR, Hockin), or keep what is set? (Leaning: none, with PSI shown.)
-- The design of the ConfigMap that holds the OOM floors.
+- The design of the ConfigMap that holds the OOM floors: drafted in
+  [design-oom-floor-store.md](design-oom-floor-store.md) (one ConfigMap for each workload, in kubik's namespace).
 - The length of the OOM floor's quiet period (30 days?) and the margin.
 - Is "apply" a feature, or only "show and write a patch"?
 - Which signals go into ringstore first: throttling and OOM events (most
