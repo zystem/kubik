@@ -1,6 +1,6 @@
 # Design: the store of OOM floors
 
-Kind: explanation (a design, dated 2026-12-13, **not implemented**). It answers the open question of
+Kind: explanation (a design, dated 2026-12-13, **the rules and the document are in `src/kubik/floorstore.nim`; the client is not written**). It answers the open question of
 [research-recommendations.md](research-recommendations.md) ("The OOM floor"): where kubik keeps the floors and
 the decisions about them. Nothing here was run.
 
@@ -71,7 +71,7 @@ a write (it must stay below 256 KiB; a workload has few containers, so this is a
 - `appliedUntil`: the `lastAt` of the newest event already applied. kubik applies only events with a larger
   `lastAt`, and the pair (`eventUid`, `lastAt`) makes an apply **idempotent**: a restart, or a second kubik, never
   counts one OOM twice.
-- `log`: the last 50 decisions of this container (the older ones are dropped, and the drop is itself the last entry);
+- `log`: the last 50 decisions of this container (the oldest are dropped);
   each has the time, who (`kubik` or the user's name), the kind (`raise`, `lower-button`, `lower-quiet`,
   `new-version-seen`), the old and the new value, and the reason.
 - Unknown `schema` greater than the one kubik knows: kubik **reads nothing** from that object and says so; it never
@@ -129,7 +129,7 @@ off unless the Role has it). No automatic deletion.
 
 ## Plan to build it
 
-1. `src/kubik/floorstore.nim`: the document type, encode and decode, the rules as pure procs (raise from an event,
+1. Done 2026-12-13, `src/kubik/floorstore.nim` (27 tests): the document type, encode and decode, the rules as pure procs (raise from an event,
    apply a button, quiet-period check), with tests for idempotence, monotonic raise, unknown schema, the size guard.
 2. The ConfigMap client over `Fetch` (list, get, create, update with `resourceVersion`, the retry on 409), tested
    with a mock that answers 409.
