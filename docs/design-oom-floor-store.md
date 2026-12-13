@@ -131,7 +131,7 @@ off unless the Role has it). No automatic deletion.
 
 1. Done 2026-12-13, `src/kubik/floorstore.nim` (27 tests): the document type, encode and decode, the rules as pure procs (raise from an event,
    apply a button, quiet-period check), with tests for idempotence, monotonic raise, unknown schema, the size guard.
-2. The ConfigMap client over `Fetch` (list, get, create, update with `resourceVersion`, the retry on 409), tested
-   with a mock that answers 409.
+2. Done 2026-12-13: `src/kubik/floorclient.nim` (16 tests, against a stand-in API server with `resourceVersion`):
+   list, load, create, replace, the retry on 409, and `viaKubeApiSend` in `fetch.nim`. Not run on a real API server.
 3. The reader of ringstore `events` (after the release that has it).
 4. A try on a real cluster (the home one): a test OOM, and the check of the floor in the ConfigMap. Not run yet.

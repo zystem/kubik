@@ -3,7 +3,7 @@
 
 import std/httpcore
 import kubeclient/[config, transport, types]
-import ./usage
+import ./[usage, floorclient]
 
 proc viaKubeApi*(cfg: ClusterConfig): Fetch =
   ## GETs `apiBase & path`: the Kubernetes API itself, the aggregated APIs
@@ -12,4 +12,12 @@ proc viaKubeApi*(cfg: ClusterConfig): Fetch =
   let base = cfg.apiBase
   result = proc (path: string): Reply {.gcsafe.} =
     let r = send(HttpGet, base & path, "")
+    (r.code, r.body)
+
+proc viaKubeApiSend*(cfg: ClusterConfig): floorclient.Send =
+  ## The same transport for the store of OOM floors: any method, with a body.
+  let send = newTransport(cfg)
+  let base = cfg.apiBase
+  result = proc (meth: HttpMethod, path, body: string): Reply {.gcsafe.} =
+    let r = send(meth, base & path, body)
     (r.code, r.body)
