@@ -16,7 +16,8 @@
 ## `max by (...)` over them, never `sum`.
 
 import std/[algorithm, json, parseutils, strutils, tables, uri]
-import ./[usage, floorstore]
+import ./[usage, terminations]
+export terminations
 
 type
   Flavour* = enum fPrometheus, fVictoria
@@ -32,14 +33,6 @@ type
     version*: string
     enabled*: set[Signal]       ## `ringstore_signal_enabled == 1`
     known*: set[Signal]         ## a line was there (enabled or not)
-
-  Termination* = object          ## one record of the log of terminations or evictions
-    ns*, pod*, container*, reason*, uid*, qos*, node*: string
-    exitCode*: int
-    lastAt*, firstAt*: int64
-    count*, missed*, restartCount*: int
-    workingSet*, memLimit*, memRequest*: int64   ## 0 = no line (the record has none)
-    evicted*: bool
 
 const
   CpuCores* = "ringstore_container_cpu_cores"
@@ -275,10 +268,3 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
       byKey[key] = t
   for t in byKey.values: result.add t
   result.sort(proc (a, b: Termination): int = cmp((a.lastAt, a.uid), (b.lastAt, b.uid)))
-
-proc toOomEvent*(t: Termination): OomEvent =
-  ## For `floorstore.applyEvent`: it is applied once by (uid, lastAt) and only for a
-  ## cgroup OOM; an eviction becomes kind "evicted" and sets no floor.
-  OomEvent(kind: (if t.evicted: "evicted" else: "terminated"), reason: t.reason,
-           container: t.container, uid: t.uid, lastAt: t.lastAt,
-           memLimit: t.memLimit, workingSet: t.workingSet)
