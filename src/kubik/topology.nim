@@ -27,6 +27,8 @@ type
     runtime*: string                     ## what the environment says about a JVM or a Go runtime; "" = nothing
   PodInfo* = object
     id*: PodRef
+    uid*: string                         ## metadata.uid: an eviction names it, so a pod that took the name later is not hit
+    terminating*: bool                   ## has a deletionTimestamp: already on its way out
     node*: string                        ## "" while not scheduled
     phase*: string
     ownerKind*, ownerName*: string       ## a ReplicaSet of a Deployment reads as the Deployment; none: Pod, own name
@@ -202,6 +204,8 @@ proc parsePod*(p: JsonNode, replicaSets = ReplicaSetOwners()): PodInfo =
   let meta = field(p, "metadata")
   let spec = field(p, "spec")
   result.id = PodRef(ns: str(meta, "namespace"), pod: str(meta, "name"))
+  result.uid = str(meta, "uid")
+  result.terminating = str(meta, "deletionTimestamp").len > 0
   result.node = str(spec, "nodeName")
   result.phase = str(field(p, "status"), "phase")
   result.priority = field(spec, "priority").getInt

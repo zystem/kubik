@@ -26,7 +26,7 @@
 
 import std/[exitprocs, os, posix, strutils, termios, terminal, times]
 import kubeclient/[config, kubeconfig]
-import kubik/[usage, fetch, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
+import kubik/[usage, fetch, evict, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
@@ -47,7 +47,7 @@ type
     api, tokenFile, caFile: string
     kubeconfig, context: string
     useKubeconfig: bool
-    inCluster, plain, recommend, hints: bool
+    inCluster, plain, recommend, hints, evict: bool
     rows: int
     refresh: int
     prom: string                         ## "NAMESPACE/SERVICE:PORT[/PATH]"
@@ -62,7 +62,7 @@ type
     at: DateTime
 
 proc usageText(): string =
-  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--kubeconfig[=FILE]] [--context=NAME] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
+  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--kubeconfig[=FILE]] [--context=NAME] [--evict] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
   "             [--prom=NAMESPACE/SERVICE:PORT[/PATH]] [--recommend] [--window=DAYS] [--scrape=SECONDS] [--state-namespace=NAME]"
 
 proc parseArgs(args: seq[string]): Options =
@@ -80,6 +80,7 @@ proc parseArgs(args: seq[string]): Options =
       result.context = a[10 .. ^1]
     elif a == "--recommend": result.recommend = true
     elif a == "--hints": result.hints = true
+    elif a == "--evict": result.evict = true
     elif a.startsWith("--prom="): result.prom = a[7 .. ^1]
     elif a.startsWith("--state-namespace="): result.stateNamespace = a[18 .. ^1]
     elif a.startsWith("--window=") or a.startsWith("--scrape="):
@@ -104,7 +105,7 @@ proc parseArgs(args: seq[string]): Options =
       if result.refresh < 2: quit "kubik: --refresh must be at least 2 seconds", 2
     else: quit "kubik: unknown option '" & a & "'\n" & usageText(), 2
 
-proc makeFetch(o: Options): Fetch =
+proc makeConfig(o: Options): ClusterConfig =
   if o.inCluster and o.useKubeconfig:
     quit "kubik: --in-cluster and --kubeconfig/--context do not go together", 2
   var cfg =
@@ -114,7 +115,9 @@ proc makeFetch(o: Options): Fetch =
       else: devConfig(o.api, o.tokenFile)
     except CatchableError as e: quit "kubik: " & e.msg, 1
   if o.caFile.len > 0: cfg.caFile = o.caFile
-  viaKubeApi(cfg)
+  cfg
+
+proc makeFetch(o: Options): Fetch = viaKubeApi(makeConfig(o))
 
 proc load(fetch: Fetch): Snapshot =
   let topo = readTopology(fetch)
@@ -195,6 +198,7 @@ proc loadReco(fetch: Fetch, snap: Snapshot, o: Options): RecoState =
   if result.res.error.len == 0: result.rows = recoRows(result.res.collected, result.res.recs)
 
 proc runPlain(o: Options) =
+  if o.evict: quit "kubik: --evict works on the screen only: an eviction needs a question and an answer", 2
   let s = try: load(makeFetch(o))
           except CatchableError as e: quit "kubik: " & e.msg, 1
   let cols = 100
@@ -224,8 +228,17 @@ proc readKey(): string =
   let n = posix.read(0, addr buf, buf.len)
   for i in 0 ..< max(0, n): result.add buf[i]
 
+proc podOf(topo: Topology, id: PodRef): PodInfo =
+  for p in topo.pods:
+    if p.id.ns == id.ns and p.id.pod == id.pod: return p
+
 proc runScreen(o: Options) =
-  let fetch = makeFetch(o)
+  let cfg = makeConfig(o)
+  let fetch = viaKubeApi(cfg)
+  let send = if o.evict: viaKubeApiSend(cfg) else: nil
+  var pending: Hint                            # the hint that waits for "y"
+  var asking = false
+  var notice = ""                              # the answer to the last eviction, until the next key
   var snap = try: load(fetch)
              except CatchableError as e: quit "kubik: " & e.msg, 1
   var error = ""
@@ -290,7 +303,14 @@ proc runScreen(o: Options) =
         for n in snap.hints.notes:
           for l in wrapLines("note: " & n, cols):
             if lines.len < termRows - 1: lines.add "\e[38;2;200;180;120m" & l & "\e[0m"
-        status = "kubik hints  " & $hs.len & " (nothing is evicted)  j/k move  h nodes  q to leave"
+        if asking:
+          let cautious = pending.advice == haCaution
+          status = "Evict " & pending.pod.ns & "/" & pending.pod.pod & " from " & pending.node & "?  " &
+                   (if cautious: "CAUTION: " & pending.cautions.join("; ") & ".  capital Y = yes, " else: "y = yes, ") & "any other key = no"
+        elif notice.len > 0: status = notice
+        else:
+          status = "kubik hints  " & $hs.len & (if o.evict: "  e evict (asks first)" else: " (read only: --evict to allow)") &
+                   "  j/k move  h nodes  q to leave"
       else:
         let detailH = clamp(termRows div 3, 6, 11)
         let perPage = max(1, termRows - 2 - detailH)
@@ -335,7 +355,23 @@ proc runScreen(o: Options) =
           i += 2
         inc i
         let perPage = max(1, termRows - 2 - clamp(termRows div 3, 6, 11))
+        if asking:                              # the answer to the question: only y (Y for a caution) goes on
+          asking = false
+          if k == "Y" or (k == "y" and pending.advice == haAdvised):
+            let pi = podOf(snap.topo, pending.pod)
+            let res = evictPod(fetch, send, pending.pod.ns, pending.pod.pod, pi.uid, pending.node)
+            notice = res.message
+            lastLoad = 0
+          else: notice = "not evicted: cancelled"
+          continue
+        notice = ""
         case k
+        of "e", "E":
+          if view != 2 or snap.hints.hints.len == 0: notice = "e: open the hints (h) and pick a pod first"
+          elif not o.evict: notice = "eviction is off: start kubik with --evict (needs the right to create pods/eviction)"
+          else:
+            pending = snap.hints.hints[clamp(hsel, 0, snap.hints.hints.len - 1)]
+            asking = true
         of "q", "Q", "\n", "\r": leave = true
         of "v", "V":
           view = 1 - view
