@@ -1,4 +1,4 @@
-import std/[json, httpcore, strutils, uri]
+import std/[json, httpcore, strutils, tables, uri]
 import unittest2
 import kubik/[usage, topology, floorstore, ringprom, recommend, collect, recoview, recoload]
 
@@ -36,9 +36,30 @@ proc mux(p: string): Reply {.gcsafe.} =
     if p.startsWith("/api/v1/namespaces/kubik-system/configmaps"): return (configMapsCode, configMaps)
     (404, "")
 
+var
+  writes: seq[(string, string, string)]     # method, path, body of what the send saw
+  getCm = (404, "")                         # the answer to a GET of one ConfigMap
+  postCodes: seq[int]                       # answers to successive POSTs; empty: 201
+
+proc sendMux(m: HttpMethod, p, body: string): Reply {.gcsafe.} =
+  {.cast(gcsafe).}:
+    writes.add ($m, p, body)
+    case m
+    of HttpGet: getCm
+    of HttpPost:
+      if postCodes.len > 0:
+        let c = postCodes[0]
+        postCodes.delete 0
+        (c, """{"message":"x"}""")
+      else: (201, """{"metadata":{"resourceVersion":"1"}}""")
+    else: (200, """{"metadata":{"resourceVersion":"2"}}""")
+
 proc on(part, body: string) = promAnswers.add (part, body)
 
 proc reset() =
+  writes.setLen(0)
+  getCm = (404, "")
+  postCodes.setLen(0)
   calls.setLen(0)
   promAnswers.setLen(0)
   configMaps = """{"items":[],"metadata":{}}"""
@@ -131,6 +152,76 @@ suite "the whole path":
     for n in r.notes:
       if "store of OOM floors could not be read" in n: said = true
     check said
+
+proc oom() =
+  healthy()
+  let t = %*{"namespace": "shop", "pod": "cart-1", "container": "app", "reason": "OOMKilled", "exit_code": "137", "uid": "u1", "qos": "Burstable"}
+  on "termination_timestamp_seconds", vec((t, "1764999000"))
+  on "termination_memory_limit_bytes", vec((t, "536870912"))
+  on "termination_working_set_bytes", vec((t, "524288000"))
+
+proc said(r: RecoResult, part: string): bool =
+  for n in r.notes:
+    if part in n: return true
+
+suite "saving the floors":
+  setup: reset()
+
+  test "a raised floor is created in the ConfigMap, once, with the event inside":
+    oom()
+    var o = opts
+    o.send = sendMux
+    let r = loadRecommendations(mux, topo, o, 1765000000)
+    check r.saved == 1 and r.unsaved == 0
+    check r.said("saved to ConfigMaps in 'kubik-system'")
+    var posts = 0
+    for (m, path, body) in writes:
+      if m == "POST":
+        inc posts
+        check path == "/api/v1/namespaces/kubik-system/configmaps"
+        let cm = parseJson(body)
+        let doc = decode(cm["data"]["floor.json"].getStr)
+        check doc.containers["app"].floorBytes == withMargin(536870912, Settings())
+        check cm["metadata"]["labels"]["kubik.zystem.io/kind"].getStr == "oom-floor"
+    check posts == 1
+    for (m, _, _) in writes: check m in ["GET", "POST"]      # no delete, no patch
+
+  test "a conflict is read again and applied again":
+    oom()
+    postCodes = @[409]
+    var o = opts
+    o.send = sendMux
+    let r = loadRecommendations(mux, topo, o, 1765000000)
+    check r.saved == 1 and r.unsaved == 0
+
+  test "no right to write: nothing is saved, and the note says what is needed":
+    oom()
+    postCodes = @[403]
+    var o = opts
+    o.send = sendMux
+    let r = loadRecommendations(mux, topo, o, 1765000000)
+    check r.saved == 0 and r.unsaved == 1
+    check r.said("get, list, create and update")
+    check r.collected.items[0].input.floor == withMargin(536870912, Settings())   # still used in memory
+
+  test "somebody stored it already: nothing is written":
+    oom()
+    var d = newDoc(WorkloadRef(namespace: "shop", kind: "Deployment", name: "cart"))
+    discard applyEvent(d, OomEvent(kind: "terminated", reason: "OOMKilled", container: "app", uid: "u1", lastAt: 1764999000,
+                                   memLimit: 536870912, workingSet: 524288000), Settings(), 1764999100)
+    getCm = (200, $(%*{"metadata": {"name": "x", "resourceVersion": "7"}, "data": {"floor.json": encode(d)}}))
+    var o = opts
+    o.send = sendMux
+    let r = loadRecommendations(mux, topo, o, 1765000000)
+    check r.saved == 0 and r.unsaved == 0
+    for (m, _, _) in writes: check m == "GET"
+
+  test "without a send nothing is written and the note says how to":
+    oom()
+    let r = loadRecommendations(mux, topo, opts, 1765000000)
+    check r.saved == 0 and r.unsaved == 1
+    check r.said("--save-floors")
+    check writes.len == 0
 
 suite "when it cannot":
   setup: reset()

@@ -51,7 +51,10 @@ PROM_ANSWERS = [("ringstore_info", vec(({"version": "0.3.1"}, "1"))),
                 ("count_over_time", vec((CTR, "36000"))),
                 ("cpu_cores_max", vec((CTR, "0.9"))),
                 ("working_set_bytes_max", vec((CTR, "209715200"))),
-                ("time() - ringstore_container_start_time_seconds", vec((CTR, "864000")))]
+                ("time() - ringstore_container_start_time_seconds", vec((CTR, "864000"))),
+                ("termination_timestamp_seconds", vec(({**CTR, "reason": "OOMKilled", "exit_code": "137", "uid": "u1", "qos": "Burstable"}, "1764999000"))),
+                ("termination_memory_limit_bytes", vec(({**CTR, "reason": "OOMKilled", "exit_code": "137", "uid": "u1", "qos": "Burstable"}, "536870912"))),
+                ("termination_working_set_bytes", vec(({**CTR, "reason": "OOMKilled", "exit_code": "137", "uid": "u1", "qos": "Burstable"}, "524288000")))]
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -219,6 +222,19 @@ assert os.WEXITSTATUS(status) == 0, status
 text = strip(out)
 assert b"app/web-0-1" in text and b"read only" in text, text[-500:]
 print("hints (screen, blinking): ok")
+# 11. saving the floors: without --save-floors a note says how; with it one ConfigMap is created in kubik-system
+EVICTIONS.clear()
+r = subprocess.run(["build/kubik", "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
+assert r.returncode == 0 and b"--save-floors" in r.stdout and not EVICTIONS, (r.stdout[-300:], EVICTIONS)
+r = subprocess.run(["build/kubik", "--plain", "--recommend", "--save-floors", prom, api], capture_output=True, timeout=90)
+assert r.returncode == 0 and b"saved to ConfigMaps in 'kubik-system'" in r.stdout, r.stdout[-400:]
+assert len(EVICTIONS) == 1 and EVICTIONS[0][0] == "/api/v1/namespaces/kubik-system/configmaps", EVICTIONS
+cm = json.loads(EVICTIONS[0][1])
+assert cm["metadata"]["labels"]["kubik.zystem.io/kind"] == "oom-floor" and "floor.json" in cm["data"], cm
+print("floors saved: ok")
+EVICTIONS.clear()
+EVICT_CODE[0] = 201
+
 # 10. eviction: off without --evict; asks first; "n" sends nothing; "y" posts an Eviction with the uid; 429 is reported
 out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"eviction is off"), (b"q", b"\x1b[?1049l")], rows=40)
 assert not EVICTIONS, EVICTIONS

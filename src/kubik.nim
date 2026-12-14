@@ -47,7 +47,7 @@ type
     api, tokenFile, caFile: string
     kubeconfig, context: string
     useKubeconfig: bool
-    inCluster, plain, recommend, hints, evict: bool
+    inCluster, plain, recommend, hints, evict, saveFloors: bool
     rows: int
     refresh: int
     prom: string                         ## "NAMESPACE/SERVICE:PORT[/PATH]"
@@ -62,7 +62,7 @@ type
     at: DateTime
 
 proc usageText(): string =
-  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--kubeconfig[=FILE]] [--context=NAME] [--evict] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
+  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--kubeconfig[=FILE]] [--context=NAME] [--evict] [--save-floors] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
   "             [--prom=NAMESPACE/SERVICE:PORT[/PATH]] [--recommend] [--window=DAYS] [--scrape=SECONDS] [--state-namespace=NAME]"
 
 proc parseArgs(args: seq[string]): Options =
@@ -81,6 +81,7 @@ proc parseArgs(args: seq[string]): Options =
     elif a == "--recommend": result.recommend = true
     elif a == "--hints": result.hints = true
     elif a == "--evict": result.evict = true
+    elif a == "--save-floors": result.saveFloors = true
     elif a.startsWith("--prom="): result.prom = a[7 .. ^1]
     elif a.startsWith("--state-namespace="): result.stateNamespace = a[18 .. ^1]
     elif a.startsWith("--window=") or a.startsWith("--scrape="):
@@ -193,7 +194,8 @@ proc loadReco(fetch: Fetch, snap: Snapshot, o: Options): RecoState =
     result.res.error = "No Prometheus or VictoriaMetrics was given. Start kubik with --prom=NAMESPACE/SERVICE:PORT: " &
                        "a server that scrapes the ringstore agent (the recommendations need its metrics)."
     return
-  let opts = defaultOptions(promConfig(o.prom), o.windowDays * 86400, o.scrapeSeconds, o.stateNamespace)
+  var opts = defaultOptions(promConfig(o.prom), o.windowDays * 86400, o.scrapeSeconds, o.stateNamespace)
+  if o.saveFloors: opts.send = viaKubeApiSend(makeConfig(o))
   result.res = loadRecommendations(fetch, snap.topo, opts, int64(epochTime()))
   if result.res.error.len == 0: result.rows = recoRows(result.res.collected, result.res.recs)
 

@@ -135,3 +135,15 @@ off unless the Role has it). No automatic deletion.
    list, load, create, replace, the retry on 409, and `viaKubeApiSend` in `fetch.nim`. Not run on a real API server.
 3. The reader of ringstore `events` (after the release that has it).
 4. A try on a real cluster (the home one): a test OOM, and the check of the floor in the ConfigMap. Not run yet.
+5. Done 2026-12-14: saving from the terminations (`src/kubik/recoload.nim`, `kubik --save-floors`). Off by default: without the
+   flag kubik is read-only and says how to turn saving on. With it, every workload whose floor the terminations of the
+   window raise is written with `FloorStore.update` (create or replace with the `resourceVersion`, read again on a 409, at most
+   5 tries; no delete, no patch). The same event is never counted twice, so the next run writes nothing new. What cannot be
+   written stays in memory for that run, with the reason in the notes: no right (the note names the verbs and says the
+   namespace `--state-namespace` must exist; kubik does not create it), a document that cannot be read, a failure, or
+   conflicts. The first refusal for lack of right stops the other writes of that run.
+   Run: 14 cases against a stand-in `Send` (created once with the event inside, a conflict, no right, stored by another
+   run, no send) and a pty/plain run against a fake API server (one ConfigMap created in `kubik-system`).
+   **Not run on a real cluster.** Not done: the lowering (button and quiet period), `new-version-seen`, the name of the
+   user from `SelfSubjectReview` (the log says `kubik`), and the removal of floors of gone workloads.
+
