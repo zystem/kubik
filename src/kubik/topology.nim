@@ -37,14 +37,26 @@ type
     tolerations*: seq[Toleration]
     mirror*: bool                        ## a static pod: cannot be evicted
     containers*: seq[ContainerSpec]      ## the containers and the sidecars, each with its own numbers
+    localStorage*: bool                  ## an emptyDir or a hostPath volume: its data is lost when the pod moves
+    claims*: seq[string]                 ## names of the PersistentVolumeClaims it mounts
   Hpa* = object
     ns*, targetKind*, targetName*: string
     cpu*, mem*: bool                     ## it scales on this resource (also per container)
+  Requirement* = object                  ## one `matchExpressions` entry of a selector
+    key*, op*: string                    ## In, NotIn, Exists, DoesNotExist
+    values*: seq[string]
+  Pdb* = object                          ## a PodDisruptionBudget
+    ns*, name*: string
+    matchLabels*: Table[string, string]
+    expressions*: seq[Requirement]
+    disruptionsAllowed*: int             ## how many pods may be evicted now
   Topology* = object
     nodes*: seq[NodeInfo]
     pods*: seq[PodInfo]
     hpas*: seq[Hpa]
     hpasRead*: bool                      ## false: the HorizontalPodAutoscalers could not be listed (see `notes`)
+    pdbs*: seq[Pdb]
+    pdbsRead*: bool                      ## false: the PodDisruptionBudgets could not be listed (see `notes`)
     notes*: seq[string]                  ## what could not be read (e.g. ReplicaSets); the screen shows it
 
 proc str(n: JsonNode, key: string): string =
@@ -213,6 +225,9 @@ proc parsePod*(p: JsonNode, replicaSets = ReplicaSetOwners()): PodInfo =
   result.cpuLim = if allLimited(spec, "cpu"): podTotal(spec, "limits", "cpu") else: 0.0
   result.memLim = if allLimited(spec, "memory"): podTotal(spec, "limits", "memory") else: 0.0
   result.containers = containerSpecs(p)
+  for v in elems(field(spec, "volumes")):
+    if v.hasKey("emptyDir") or v.hasKey("hostPath"): result.localStorage = true
+    if v.hasKey("persistentVolumeClaim"): result.claims.add str(field(v, "persistentVolumeClaim"), "claimName")
 
 proc parseHpa*(h: JsonNode): Hpa =
   let meta = field(h, "metadata")
@@ -234,6 +249,34 @@ proc hpaOf*(t: Topology, p: PodInfo): tuple[cpu, mem: bool] =
       if h.cpu: result.cpu = true
       if h.mem: result.mem = true
 
+proc parsePdb*(d: JsonNode): Pdb =
+  let meta = field(d, "metadata")
+  result.ns = str(meta, "namespace")
+  result.name = str(meta, "name")
+  let sel = field(d, "spec", "selector")
+  result.matchLabels = strTable(field(sel, "matchLabels"))
+  for e in elems(field(sel, "matchExpressions")):
+    var r = Requirement(key: str(e, "key"), op: str(e, "operator"))
+    for v in elems(field(e, "values")): r.values.add v.getStr
+    result.expressions.add r
+  result.disruptionsAllowed = field(d, "status", "disruptionsAllowed").getInt
+
+proc selects*(d: Pdb, p: PodInfo): bool =
+  ## Does the budget's selector match the pod's labels (same namespace)? An empty selector selects every pod.
+  if d.ns != p.id.ns: return false
+  for k, v in d.matchLabels:
+    if p.labels.getOrDefault(k, "\0") != v: return false
+  for e in d.expressions:
+    let has = e.key in p.labels
+    let val = p.labels.getOrDefault(e.key)
+    case e.op
+    of "In": (if not (has and val in e.values): return false)
+    of "NotIn": (if has and val in e.values: return false)
+    of "Exists": (if not has: return false)
+    of "DoesNotExist": (if has: return false)
+    else: return false                    # an operator we do not know: do not claim a match
+  true
+
 proc readTopology*(fetch: Fetch): Topology =
   ## Nodes and the pods that still count (not Succeeded, not Failed). The
   ## Deployment of a pod comes from the ReplicaSet's own owner reference; if
@@ -252,6 +295,11 @@ proc readTopology*(fetch: Fetch): Topology =
     result.hpasRead = true
   except SourceError as e:
     result.notes.add "HorizontalPodAutoscalers not read, a recommendation cannot tell if an HPA scales a workload: " & e.msg
+  try:
+    for d in pages(fetch, "/apis/policy/v1/poddisruptionbudgets"): result.pdbs.add parsePdb(d)
+    result.pdbsRead = true
+  except SourceError as e:
+    result.notes.add "PodDisruptionBudgets not read, an eviction cannot be checked against them: " & e.msg
   for p in pages(fetch, "/api/v1/pods"):
     let pod = parsePod(p, rs)
     if pod.phase notin ["Succeeded", "Failed"]: result.pods.add pod

@@ -15,14 +15,17 @@
 ##   kubik --prom=... --plain --recommend          the table and the reasons as text
 ##   --window=DAYS (14)  --scrape=SECONDS (30)  --state-namespace=NAME (kubik-system)
 ##
+## Hints for the descheduler (nothing is evicted): the strips of the pods that could be moved off a
+## busy node blink; `h` lists them with the reasons and what was not checked; `--plain --hints` prints them.
+##
 ## Keys: n or the right arrow: next page; p or the left arrow: previous; v: nodes or
-## recommendations; j/k or the down/up arrows move in the recommendations; r: read now;
+## recommendations; h: the hints; j/k or the down/up arrows move in the recommendations; r: read now;
 ## q or Enter: leave. A pod with no number of use is not drawn, and the status line
 ## says how many there are: no number is never a zero.
 
 import std/[exitprocs, os, posix, strutils, termios, terminal, times]
 import kubeclient/config
-import kubik/[usage, fetch, metricsk8s, topology, view, strips, ringprom, recoview, recoload]
+import kubik/[usage, fetch, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
@@ -41,7 +44,7 @@ proc restoreAndQuit(sig: cint) {.noconv.} =
 type
   Options = object
     api, tokenFile, caFile: string
-    inCluster, plain, recommend: bool
+    inCluster, plain, recommend, hints: bool
     rows: int
     refresh: int
     prom: string                         ## "NAMESPACE/SERVICE:PORT[/PATH]"
@@ -50,6 +53,7 @@ type
   Snapshot = object
     topo: Topology
     views: seq[NodeView]
+    hints: HintResult
     notes: seq[string]
     pods: int
     at: DateTime
@@ -65,6 +69,7 @@ proc parseArgs(args: seq[string]): Options =
     if a == "--plain": result.plain = true
     elif a == "--in-cluster": result.inCluster = true
     elif a == "--recommend": result.recommend = true
+    elif a == "--hints": result.hints = true
     elif a.startsWith("--prom="): result.prom = a[7 .. ^1]
     elif a.startsWith("--state-namespace="): result.stateNamespace = a[18 .. ^1]
     elif a.startsWith("--window=") or a.startsWith("--scrape="):
@@ -100,7 +105,11 @@ proc load(fetch: Fetch): Snapshot =
   let topo = readTopology(fetch)
   let usageNow = newMetricsApiSource(fetch).now()
   result.topo = topo
-  result.views = nodeViews(topo, usageNow)
+  result.hints = findHints(topo, usageNow)
+  var advised: seq[PodRef]
+  for h in result.hints.hints:
+    if h.advice == haAdvised: advised.add h.pod
+  result.views = nodeViews(topo, usageNow, advised)
   result.notes = topo.notes
   result.pods = topo.pods.len
   result.at = now()
@@ -134,6 +143,7 @@ proc statusText(s: Snapshot, o: Options, page, pages: int, error: string): strin
   result = "kubik " & s.at.format("HH:mm:ss") & "  " & $s.views.len & " nodes, " & $s.pods & " pods"
   if nd.cpu > 0 or nd.mem > 0:
     result.add "  no number: " & $nd.cpu & " CPU, " & $nd.mem & " RAM"
+  if s.hints.hints.len > 0: result.add "  hints: " & $s.hints.hints.len & " (h)"
   if s.notes.len > 0: result.add "  notes: " & $s.notes.len
   if pages > 1: result.add "  page " & $(page + 1) & "/" & $pages & " (n, p)"
   result.add "  q to leave"
@@ -174,6 +184,13 @@ proc runPlain(o: Options) =
           except CatchableError as e: quit "kubik: " & e.msg, 1
   let cols = 100
   let rows = if o.rows > 0: o.rows else: 2
+  if o.hints:
+    echo renderHints(s.hints.hints, 130, 0, s.hints.hints.len, -1, true).join("\n")
+    for h in s.hints.hints:
+      echo ""
+      echo hintDetail(h, s.hints.notChecked, 120).join("\n")
+    for n in s.hints.notes: echo "note: ", n
+    return
   if o.recommend:
     let st = loadReco(makeFetch(o), s, o)
     if st.res.error.len > 0: quit "kubik: " & st.res.error, 1
@@ -209,7 +226,9 @@ proc runScreen(o: Options) =
     stdout.flushFile())
   stdout.write "\e[?1049h\e[2J\e[?25l"
   var page = 0
-  var view = 0                                 # 0: the nodes, 1: the recommendations
+  var view = 0                                 # 0: the nodes, 1: the recommendations, 2: the hints
+  var hsel = 0
+  var phase = false                            # the blinking of the pods that the hints advise moving
   var reco: RecoState
   var selected = 0
   var lastLoad = epochTime()
@@ -237,8 +256,26 @@ proc runScreen(o: Options) =
         let (rows, perPage) = layout(termRows, snap.views.len, o.rows)
         let pages = max(1, (snap.views.len + perPage - 1) div perPage)
         page = clamp(page, 0, pages - 1)
-        lines = frame(snap, cols, rows, page * perPage, perPage, false, false)
+        lines = frame(snap, cols, rows, page * perPage, perPage, phase, false)
         status = statusText(snap, o, page, pages, error)
+      elif view == 2:
+        let detailH = clamp(termRows div 3, 6, 11)
+        let perPage = max(1, termRows - 2 - detailH)
+        let hs = snap.hints.hints
+        hsel = clamp(hsel, 0, max(0, hs.len - 1))
+        if hs.len == 0:
+          lines = wrapLines("No hints: no node is above its threshold (80% of CPU or memory), or no pod can be moved. " &
+                            "Nothing is evicted by kubik.", cols)
+        else:
+          lines = renderHints(hs, cols, (hsel div perPage) * perPage, perPage, hsel, false)
+          while lines.len < perPage + 1: lines.add ""
+          lines.add "\e[38;2;90;90;100m" & "-".repeat(cols) & "\e[0m"
+          for l in hintDetail(hs[hsel], snap.hints.notChecked, cols):
+            if lines.len < termRows - 1: lines.add l
+        for n in snap.hints.notes:
+          for l in wrapLines("note: " & n, cols):
+            if lines.len < termRows - 1: lines.add "\e[38;2;200;180;120m" & l & "\e[0m"
+        status = "kubik hints  " & $hs.len & " (nothing is evicted)  j/k move  h nodes  q to leave"
       else:
         let detailH = clamp(termRows div 3, 6, 11)
         let perPage = max(1, termRows - 2 - detailH)
@@ -288,13 +325,12 @@ proc runScreen(o: Options) =
         of "v", "V":
           view = 1 - view
           if view == 1 and not reco.loaded: reload = true
+        of "h", "H": view = (if view == 2: 0 else: 2)
         of "r": (if view == 1: reload = true else: lastLoad = 0)
-        of "j", "J": (if view == 1: inc selected else: inc page)
-        of "k", "K": (if view == 1: dec selected else: dec page)
-        of "\e[B": (if view == 1: inc selected else: inc page)
-        of "\e[A": (if view == 1: dec selected else: dec page)
-        of "n", "N", " ", "\e[C": (if view == 1: selected += perPage else: inc page)
-        of "p", "P", "\e[D": (if view == 1: selected -= perPage else: dec page)
+        of "j", "J", "\e[B": (if view == 1: inc selected elif view == 2: inc hsel else: inc page)
+        of "k", "K", "\e[A": (if view == 1: dec selected elif view == 2: dec hsel else: dec page)
+        of "n", "N", " ", "\e[C": (if view == 1: selected += perPage elif view == 2: hsel += perPage else: inc page)
+        of "p", "P", "\e[D": (if view == 1: selected -= perPage elif view == 2: hsel -= perPage else: dec page)
         else: discard
       if leave: break
       dirty = true
@@ -309,6 +345,14 @@ proc runScreen(o: Options) =
                  st.res.error = e.msg
                  st
         message = ""
+    else:
+      # no key in this half second: the blinking pods change colour
+      var blinking = false
+      for h in snap.hints.hints:
+        if h.advice == haAdvised: blinking = true
+      if blinking and view == 0:
+        phase = not phase
+        dirty = true
     if epochTime() - lastLoad >= float(o.refresh):
       lastLoad = epochTime()
       try:
