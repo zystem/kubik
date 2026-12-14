@@ -15,6 +15,6 @@ requires "unittest2 == 0.3.0"
 
 task test, "Runs the tests and writes JUnit XML to build/test-results":
   mkDir "build/test-results"
-  for t in ["t_metricsk8s", "t_ringstore", "t_topology", "t_floorstore", "t_floorclient", "t_ringprom", "t_recommend", "t_ringevents", "t_collect", "t_view", "t_recoload", "t_recoview", "t_hints"]:
+  for t in ["t_metricsk8s", "t_ringstore", "t_topology", "t_floorstore", "t_floorclient", "t_ringprom", "t_recommend", "t_ringevents", "t_collect", "t_view", "t_recoload", "t_recoview", "t_hints", "t_evict"]:
     exec "nim c -r --threads:on --mm:orc --path:src --nimcache:build/nimcache/" & t &
       " --out:build/" & t & " tests/" & t & ".nim --xml:build/test-results/" & t & ".xml"

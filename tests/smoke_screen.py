@@ -25,7 +25,11 @@ def pods():
                                "ownerReferences": [{"kind": "ReplicaSet", "name": "hog-rs", "controller": True}]},
                   "spec": {"nodeName": NODES[0], "containers": [{"name": "c", "resources": {"requests": {"cpu": "1", "memory": "64Mi"}}}]},
                   "status": {"phase": "Running"}})
+    for it in items: it["metadata"]["uid"] = "uid-" + it["metadata"]["name"]
     return {"items": items}
+
+EVICTIONS = []          # (path, body) of every POST the program sent
+EVICT_CODE = [201]
 
 def metrics():
     items = []
@@ -51,6 +55,12 @@ PROM_ANSWERS = [("ringstore_info", vec(({"version": "0.3.1"}, "1"))),
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        EVICTIONS.append((self.path, self.rfile.read(n).decode()))
+        data = json.dumps({"kind": "Status", "message": "Cannot evict pod as it would violate the pod's disruption budget."}).encode()
+        self.send_response(EVICT_CODE[0]); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path)
@@ -65,6 +75,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/v1/namespaces/kubik-system/configmaps":
             data = json.dumps({"items": [], "metadata": {}}).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            return
+        if p.startswith("/api/v1/namespaces/app/pods/"):
+            one = next((i for i in pods()["items"] if i["metadata"]["name"] == p.rsplit("/", 1)[1]), None)
+            data = json.dumps(one if one else {"message": "no"}).encode()
+            self.send_response(200 if one else 404); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
             return
         body = {"/api/v1/nodes": {"items": [{"metadata": {"name": n}, "status": {"allocatable": {"cpu": "2", "memory": "4Gi", "pods": "110"},
@@ -201,8 +217,29 @@ print("hints (plain): ok")
 out, status, _ = screen([(b"", b"\x1b[48;2;215;35;35;38;2;255;255;255m"), (b"h", b"kubik hints"), (b"h", b"hints: 1"), (b"q", b"\x1b[?1049l")], rows=40)
 assert os.WEXITSTATUS(status) == 0, status
 text = strip(out)
-assert b"app/web-0-1" in text and b"nothing is evicted" in text, text[-500:]
+assert b"app/web-0-1" in text and b"read only" in text, text[-500:]
 print("hints (screen, blinking): ok")
+# 10. eviction: off without --evict; asks first; "n" sends nothing; "y" posts an Eviction with the uid; 429 is reported
+out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"eviction is off"), (b"q", b"\x1b[?1049l")], rows=40)
+assert not EVICTIONS, EVICTIONS
+out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"Evict app/web-0-1 from alpha-1?"), (b"n", b"not evicted: cancelled"),
+                         (b"q", b"\x1b[?1049l")], rows=40, extra=["--evict"])
+assert os.WEXITSTATUS(status) == 0 and not EVICTIONS, EVICTIONS
+out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"Evict app/web-0-1"), (b"y", b"evicted app/web-0-1"),
+                         (b"q", b"\x1b[?1049l")], rows=40, extra=["--evict"])
+assert os.WEXITSTATUS(status) == 0, status
+assert len(EVICTIONS) == 1, EVICTIONS
+path, body = EVICTIONS[0]
+assert path == "/api/v1/namespaces/app/pods/web-0-1/eviction", path
+assert json.loads(body)["deleteOptions"]["preconditions"]["uid"] == "uid-web-0-1", body
+EVICT_CODE[0] = 429
+out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"Evict app/web-0-1"), (b"y", b"refused (HTTP 429)"),
+                         (b"q", b"\x1b[?1049l")], rows=40, extra=["--evict"])
+assert os.WEXITSTATUS(status) == 0 and len(EVICTIONS) == 2, EVICTIONS
+r = subprocess.run(["build/kubik", "--plain", "--evict", api], capture_output=True, timeout=60)
+assert r.returncode == 2 and b"screen only" in r.stderr, r.stderr
+print("eviction: ok")
+
 # 9. a kubeconfig: two contexts, the second picked by --context; a missing one is named; no mix with --in-cluster
 import tempfile
 with tempfile.TemporaryDirectory() as d:

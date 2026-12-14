@@ -76,6 +76,7 @@ proc frac(n: NodeState, what: int): float =
 proc never(p: PodInfo, pol: HintPolicy): string =
   ## Why a pod must never be moved by an eviction; "" when it can be.
   if p.mirror: return "a static pod"
+  if p.terminating: return "already terminating"
   case p.ownerKind
   of "Pod": return "no controller recreates it"
   of "DaemonSet": return "a DaemonSet pod comes back to the same node"

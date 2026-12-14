@@ -1,8 +1,8 @@
 # Hints for the descheduler
 
 Kind: reference. Modules: [src/kubik/hints.nim](../src/kubik/hints.nim) (the rules),
-[src/kubik/hintview.nim](../src/kubik/hintview.nim) (the text). Written 2026-12-14. **Nothing is evicted by kubik**: this
-is a list of pods that could be moved and what the move would or would not break. It was run only on made-up numbers and
+[src/kubik/hintview.nim](../src/kubik/hintview.nim) (the text). Written 2026-12-14. **Kubik evicts only when it was started with `--evict` and the user confirms each pod** (see
+[Eviction](#eviction)): the list says which pods could be moved and what the move would or would not break. It was run only on made-up numbers and
 against a fake API server (and on the cluster `home`, where no node is above its threshold, so it listed nothing).
 
 ## What a hint says
@@ -34,10 +34,27 @@ Every hint says it: **node affinity, pod affinity and anti-affinity, topology sp
 affinity of volumes**. The topology does not read them yet, so a hint may point to a node where the scheduler would put the
 pod back, or refuse it. A hint is a hint, not a plan.
 
+## Eviction
+
+Off by default; the screen is read only. `kubik --evict` (screen only; `--plain` refuses it) turns it on.
+
+- In the hints view (`h`) pick a pod with `j`/`k` and press `e`. The status line asks
+  `Evict ns/pod from node?` and waits for one key. For an advised hint `y` goes on; for a hint with cautions the line lists
+  them and only a capital `Y` goes on. Any other key cancels. Without `--evict`, `e` says that eviction is off.
+- Kubik reads the pod again first and stops when it is not the pod that was on the screen (other uid, other node,
+  already terminating). The request is a `policy/v1` Eviction (never a plain delete) with the uid as a precondition, so a
+  pod that took the name later is not hit, and a PodDisruptionBudget is honoured by the API server.
+- The answer is on the status line until the next key: evicted; refused (HTTP 429, a PodDisruptionBudget does not allow it
+  now; the server's own message is shown); not allowed (the credentials need `create` on `pods/eviction`, and `get` on `pods`);
+  gone; changed; failed.
+- RBAC needed: `get`, `list` on pods (as now) and `create` on `pods/eviction`. The right is not asked for unless `--evict`.
+- Run 2026-12-14: unit tests of the module (8 cases) and a pty test with a fake API server (off, cancel, `y`, 429, and the
+  refusal of `--plain --evict`). **Not run on a real cluster. Not run: the capital `Y` for a hint with cautions.**
+
 ## Not done
 
-- Eviction itself, with a confirmation: it needs a write right (the Eviction API), a flag that turns it on, and its own
-  design. Not written.
+- A log file of evictions (the API server's audit log has them; kubik keeps none).
+- Evicting several pods at once, or on its own: every eviction is one pod, one confirmation.
 - The other strategies of the descheduler (duplicates, too many restarts, pod lifetime, failed pods, affinity violations).
 - Hints from requests against use (an overcommitted node that is not busy yet).
 - The thresholds are the defaults of `HintPolicy`; there is no flag yet.
