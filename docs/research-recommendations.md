@@ -258,17 +258,16 @@ those into a daily window. The daily maximum must still be 620 MiB.
 Decision of the owner (2026-12-11): **ringstore is the source**, with
 `metrics.k8s.io` as the current-values source and the Kubernetes API for
 topology. The Prometheus and VictoriaMetrics (PromQL) source was **removed**
-(`src/kubik/promql.nim` and its tests; they stay in the git history, commit
-`ea3d6e6` and earlier). Reason: the recommendations need the OOM log, the lanes
-and months of retention, which only ringstore keeps. What was found when this
-was decided: a stock Prometheus or vmagent already stores the cAdvisor
-signals (on 2026-12-11 the VictoriaMetrics of the cluster `home` held
-`container_cpu_cfs_throttled_periods_total` 20 series,
-`container_oom_events_total` 427, `container_fs_writes_bytes_total` 416,
-`container_pressure_cpu_waiting_seconds_total` 6; no kube-state-metrics, no
-`container_memory_failcnt`, no `container_blkio_*`), so the removal is a
-choice of scope, not a lack of data. A user who has only Prometheus gets no
-recommendations from kubik.
+(`src/kubik/promql.nim`; it stays in the git history, commit `ea3d6e6` and
+earlier), because the recommendations need signals that a stock Prometheus does
+not hold in a usable form (the CPU in cores, the throttled share, the container
+start time, the log of terminations).
+
+**Changed on 2026-12-14 (owner):** Prometheus and VictoriaMetrics are supported
+again, but **only when ringstore runs as an agent and exposes its `ringstore_*`
+metrics to them**. The source is `src/kubik/ringprom.nim`; the names are in
+[source-ringstore-prometheus.md](source-ringstore-prometheus.md). A server that
+has only the kubelet's own series gets no recommendations from kubik.
 
 ## Second mode: not on a laptop
 
