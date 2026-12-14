@@ -20,6 +20,15 @@ type
     pods*: seq[PodRef]                 ## the pods to return, e.g. those of one node
     fromT*, toT*: int64                ## unix seconds
     step*: int                         ## seconds
+  ContainerStats* = object             ## what a source knows of one container over a window
+    windowSeconds*: int
+    historySeconds*: int               ## how long the data of this instance reaches back (0 = unknown)
+    coverage*: float                   ## seen share of the samples the window should hold, 0..1
+    hasCpu*, hasMem*, hasThrottle*, hasPsi*: bool
+    cpuQuantile*, cpuPeak*: float      ## cores
+    memPeak*: int64                    ## bytes
+    throttleRatio*: float              ## the worst share of throttled periods
+    psiCpuWaiting*: float              ## seconds waiting for CPU per second
   Reply* = tuple[code: int, body: string]
   Fetch* = proc (pathAndQuery: string): Reply {.gcsafe.}
     ## GET of a path on the server of the source; the connection, the address

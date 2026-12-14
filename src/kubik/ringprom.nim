@@ -268,3 +268,48 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
       byKey[key] = t
   for t in byKey.values: result.add t
   result.sort(proc (a, b: Termination): int = cmp((a.lastAt, a.uid), (b.lastAt, b.uid)))
+
+# ---- all the numbers of one container, for the recommendations ----
+
+proc scalarOver(fetch: Fetch, cfg: PromConfig, agg, metric: string, w: int): Table[PodRef, float] =
+  containerScalar(fetch, cfg, "max by (namespace,pod,container)(" & agg & "(" & metric & "[" &
+                  windowOf(w) & "]))")
+
+proc containerStats*(fetch: Fetch, cfg: PromConfig, windowSeconds, scrapeSeconds: int,
+                     quantile = 0.95): Table[PodRef, ContainerStats] =
+  ## Everything the engine needs about each container: CPU quantile and peak, memory peak,
+  ## throttling, PSI, how long the instance has run (`start_time`), and the coverage:
+  ## the scrape samples seen over the samples that `min(window, uptime)` should hold.
+  ## A signal that is off has no series, so its `has*` stays false (no invented zero).
+  if scrapeSeconds <= 0: raise sourceFail("the scrape interval must be positive")
+  let cpuQ = cpuQuantile(fetch, cfg, quantile, windowSeconds)
+  let cpuPeak = peakCpu(fetch, cfg, windowSeconds)
+  let memPeak = peakMemory(fetch, cfg, windowSeconds)
+  let samples = cpuSamples(fetch, cfg, windowSeconds)
+  let uptime = containerScalar(fetch, cfg, "max by (namespace,pod,container)(time() - ringstore_container_start_time_seconds)")
+  let throttle = scalarOver(fetch, cfg, "max_over_time", "ringstore_container_cpu_throttled_periods_ratio", windowSeconds)
+  let psi = scalarOver(fetch, cfg, "max_over_time", "ringstore_container_pressure_cpu_waiting_ratio", windowSeconds)
+  var keys: Table[PodRef, bool]
+  for tbl in [cpuQ, cpuPeak, memPeak, samples]:
+    for k in tbl.keys: keys[k] = true
+  for k in keys.keys:
+    var s = ContainerStats(windowSeconds: windowSeconds)
+    if k in cpuQ:
+      s.hasCpu = true
+      s.cpuQuantile = cpuQ[k]
+    if k in cpuPeak: s.cpuPeak = cpuPeak[k]
+    if k in memPeak:
+      s.hasMem = true
+      s.memPeak = int64(memPeak[k])
+    if k in throttle:
+      s.hasThrottle = true
+      s.throttleRatio = throttle[k]
+    if k in psi:
+      s.hasPsi = true
+      s.psiCpuWaiting = psi[k]
+    let up = int(uptime.getOrDefault(k, 0.0))
+    s.historySeconds = min(max(up, 0), windowSeconds)
+    let span = if s.historySeconds > 0: s.historySeconds else: windowSeconds
+    let expected = float(span) / float(scrapeSeconds)
+    s.coverage = if expected > 0: min(1.0, samples.getOrDefault(k, 0.0) / expected) else: 0.0
+    result[k] = s

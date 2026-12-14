@@ -230,3 +230,42 @@ suite "terminations":
     reset()
     on "ringstore", "x", 503
     expect SourceError: discard readTerminations(fetch, cfg)
+
+suite "all the numbers of a container":
+  setup: reset()
+
+  test "stats, history from the uptime, and the coverage from the samples":
+    let c = L("shop", "cart-1", "app")
+    on "quantile_over_time", vec((c, "0.3"))
+    on "count_over_time", vec((c, "27360"))
+    on "cpu_cores_max", vec((c, "0.9"))
+    on "working_set_bytes_max", vec((c, "734003200"), (L("shop", "cart-1", "side"), "100"))
+    on "time() - ringstore_container_start_time_seconds", vec((c, "864000"))     # 10 days
+    on "throttled_periods_ratio", vec((c, "0.12"))
+    on "pressure_cpu_waiting_ratio", vec((c, "0.07"))
+    let t = containerStats(fetch, cfg, 14 * 86400, 30)
+    check t.len == 2
+    let s = t[PodRef(ns: "shop", pod: "cart-1", container: "app")]
+    check s.hasCpu and s.cpuQuantile == 0.3 and s.cpuPeak == 0.9
+    check s.hasMem and s.memPeak == 734003200
+    check s.historySeconds == 864000
+    check abs(s.coverage - 0.95) < 1e-9                  # 27360 of 864000 / 30 = 28800
+    check s.hasThrottle and s.throttleRatio == 0.12 and s.hasPsi and s.psiCpuWaiting == 0.07
+    check s.windowSeconds == 14 * 86400
+    # a container that has memory only: no CPU is not a zero, and no uptime is no history
+    let side = t[PodRef(ns: "shop", pod: "cart-1", container: "side")]
+    check side.hasMem and not side.hasCpu and not side.hasThrottle and not side.hasPsi
+    check side.historySeconds == 0 and side.coverage == 0.0
+
+  test "the history is capped by the window, the coverage by one":
+    let c = L("a", "p", "c")
+    on "quantile_over_time", vec((c, "1"))
+    on "count_over_time", vec((c, "999999999"))
+    on "time() - ringstore_container_start_time_seconds", vec((c, "99999999"))
+    let s = containerStats(fetch, cfg, 86400, 30)[PodRef(ns: "a", pod: "p", container: "c")]
+    check s.historySeconds == 86400 and s.coverage == 1.0
+
+  test "a bad scrape interval is refused; a server error is a SourceError":
+    expect SourceError: discard containerStats(fetch, cfg, 86400, 0)
+    on "ringstore", "boom", 500
+    expect SourceError: discard containerStats(fetch, cfg, 86400, 30)

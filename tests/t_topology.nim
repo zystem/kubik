@@ -32,6 +32,12 @@ const replicaSets = """{"items":[
  {"metadata":{"name":"web-7d9f8c6b5","namespace":"app","ownerReferences":[{"kind":"Deployment","name":"web","controller":true}]}},
  {"metadata":{"name":"batch-blue","namespace":"app"}}]}"""
 
+const hpas = """{"items":[
+ {"metadata":{"name":"web","namespace":"app"},"spec":{"scaleTargetRef":{"kind":"Deployment","name":"web"},
+   "metrics":[{"type":"Resource","resource":{"name":"cpu"}},{"type":"Pods","pods":{"metric":{"name":"qps"}}}]}},
+ {"metadata":{"name":"agent","namespace":"kube-system"},"spec":{"scaleTargetRef":{"kind":"DaemonSet","name":"agent"},
+   "metrics":[{"type":"ContainerResource","containerResource":{"name":"memory","container":"c"}}]}}]}"""
+
 var asked: seq[string]
 
 suite "topology":
@@ -41,9 +47,10 @@ suite "topology":
       {.cast(gcsafe).}: asked.add p
       if p.startsWith("/api/v1/nodes"): (200, nodes)
       elif p.startsWith("/apis/apps/v1/replicasets"): (200, replicaSets)
+      elif p.startsWith("/apis/autoscaling/v2/"): (200, hpas)
       elif "continue=abc%3D%3D" in p: (200, podsPage2)
       else: (200, podsPage1))
-    check asked.len == 4 and asked[3].contains("continue=abc%3D%3D")
+    check asked.len == 5 and asked[4].contains("continue=abc%3D%3D")
     check t.nodes.len == 2
     check t.nodes[0].cpu == 3.92 and t.nodes[0].mem == 7900.0 * 1048576 and t.nodes[0].pods == 110
     check t.nodes[0].ready and not t.nodes[0].unschedulable
@@ -115,7 +122,55 @@ suite "owners":
     let t = readTopology(proc (p: string): Reply {.gcsafe.} =
       if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
       elif p.startsWith("/apis/apps/v1/replicasets"): (403, "forbidden")
+      elif p.startsWith("/apis/autoscaling/v2/"): (200, """{"items":[]}""")
       elif "continue=" in p: (200, podsPage2)
       else: (200, podsPage1))
     check t.notes.len == 1 and "ReplicaSets not read" in t.notes[0]
     check t.pods[0].ownerKind == "ReplicaSet" and t.pods[0].ownerName == "web-7d9f8c6b5"
+
+suite "containers and HPAs":
+  test "each container has its own numbers, restarts and runtime notes; sidecars are included":
+    let p = parsePod(parseJson("""{"metadata":{"name":"p","namespace":"app"},
+      "spec":{"containers":[
+        {"name":"app","image":"reg/app:1","env":[{"name":"JAVA_TOOL_OPTIONS","value":"-Xmx512m"},{"name":"X","value":"y"}],
+         "resources":{"requests":{"cpu":"250m","memory":"128Mi"},"limits":{"memory":"256Mi"}}},
+        {"name":"go","image":"reg/go:2","env":[{"name":"GOMEMLIMIT","value":"200MiB"}]}],
+       "initContainers":[
+        {"name":"side","restartPolicy":"Always","resources":{"requests":{"cpu":"50m"}}},
+        {"name":"mig","resources":{"requests":{"cpu":"2"}}}]},
+      "status":{"containerStatuses":[{"name":"app","restartCount":7},{"name":"go","restartCount":0}],
+                "initContainerStatuses":[{"name":"side","restartCount":2},{"name":"mig","restartCount":0}]}}"""))
+    check p.containers.len == 3                       # mig ends: not a container to size
+    check p.containers[0].name == "side" and p.containers[0].sidecar and p.containers[0].restarts == 2
+    let app = p.containers[1]
+    check app.name == "app" and app.image == "reg/app:1" and not app.sidecar
+    check abs(app.cpuReq - 0.25) < 1e-9 and app.cpuLim == 0.0
+    check abs(app.memReq - 128.0 * 1048576) < 1 and abs(app.memLim - 256.0 * 1048576) < 1
+    check app.restarts == 7
+    check "JVM options are set (JAVA_TOOL_OPTIONS)" in app.runtime
+    check "GOMEMLIMIT" in p.containers[2].runtime and p.containers[2].runtime.startsWith("Go runtime")
+    check p.containers[0].runtime == ""
+
+  test "an HPA on CPU or memory, per workload":
+    let t = readTopology(proc (p: string): Reply {.gcsafe.} =
+      if p.startsWith("/api/v1/nodes"): (200, nodes)
+      elif p.startsWith("/apis/apps/v1/replicasets"): (200, replicaSets)
+      elif p.startsWith("/apis/autoscaling/v2/"): (200, hpas)
+      elif "continue=" in p: (200, podsPage2)
+      else: (200, podsPage1))
+    check t.hpasRead and t.hpas.len == 2
+    check t.hpas[0].cpu and not t.hpas[0].mem          # the Pods metric is not CPU
+    check t.hpas[1].mem and not t.hpas[1].cpu          # a ContainerResource counts
+    check hpaOf(t, t.pods[0]) == (cpu: true, mem: false)    # web, a Deployment
+    check hpaOf(t, t.pods[1]) == (cpu: false, mem: true)    # agent, a DaemonSet in kube-system
+    check hpaOf(t, t.pods[2]) == (cpu: false, mem: false)
+
+  test "when the HPAs cannot be listed, a note says so and nothing is guessed":
+    let t = readTopology(proc (p: string): Reply {.gcsafe.} =
+      if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/apps/v1/replicasets"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/autoscaling/v2/"): (403, "forbidden")
+      elif "continue=" in p: (200, podsPage2)
+      else: (200, podsPage1))
+    check not t.hpasRead and t.hpas.len == 0
+    check t.notes.len == 1 and "HorizontalPodAutoscalers not read" in t.notes[0]
