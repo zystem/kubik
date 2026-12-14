@@ -56,6 +56,23 @@ The unit is a **container of a workload**, not a pod. Replicas are merged: the o
 Static pods and pods that do not run are left out. The containers of one workload are judged together so the pod's QoS
 class is right.
 
+## On the screen
+
+[src/kubik/recoload.nim](../src/kubik/recoload.nim) (the whole read path), [src/kubik/recoview.nim](../src/kubik/recoview.nim)
+(the table), 2026-12-14. Read only: **nothing is written to the cluster** (the store of floors is given a `Send` that
+refuses every method but GET).
+
+- `kubik --prom=NAMESPACE/SERVICE:PORT[/PATH]` names a Prometheus or VictoriaMetrics that scrapes the ringstore agent;
+  it is reached through the API server's service proxy. `--window=DAYS` (14), `--scrape=SECONDS` (30),
+  `--state-namespace=NAME` (`kubik-system`).
+- In the screen, `v` switches between the nodes and the recommendations; `j`/`k` move, `n`/`p` page, `r` reloads (the read
+  blocks the screen while the queries run). `--plain --recommend` prints the table and the reasons of every row.
+- A row is a container of a workload: `current > recommended` and a mark (`^` raise, `v` lower, `+` set, `x` remove,
+  `=` keep, `?` no number). Raises come first, then lowerings.
+- **No agent, no numbers.** Without `ringstore_info` on the server the view says so and shows nothing else. An OOM in the
+  window raises the floor **in memory** for the advice and is counted as "not saved"; terminations of pods that no
+  longer exist are counted, not assigned by name. Saving the floors is not done yet.
+
 ## Not done
 
 - The history is per instance (the uptime of a container), not per workload: after a rollout every replica is young, and

@@ -31,10 +31,36 @@ def metrics():
     items.append({"metadata": {"name": "mute", "namespace": "app"}, "containers": []})     # no number
     return {"items": items}
 
+PROM = "/api/v1/namespaces/vm/services/vm:8428/proxy/api/v1/query"
+def vec(*items):
+    return {"status": "success", "data": {"resultType": "vector", "result": [{"metric": m, "value": [1765000000, v]} for m, v in items]}}
+CTR = {"namespace": "app", "pod": "web-0-0", "container": "c"}
+PROM_ANSWERS = [("ringstore_info", vec(({"version": "0.3.1"}, "1"))),
+                ("ringstore_signal_enabled", vec(({"signal": "crate"}, "1"))),
+                ("quantile_over_time", vec((CTR, "0.3"))),
+                ("count_over_time", vec((CTR, "36000"))),
+                ("cpu_cores_max", vec((CTR, "0.9"))),
+                ("working_set_bytes_max", vec((CTR, "209715200"))),
+                ("time() - ringstore_container_start_time_seconds", vec((CTR, "864000")))]
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        p = self.path.split("?")[0]
+        from urllib.parse import urlparse, parse_qs
+        u = urlparse(self.path)
+        p = u.path
+        if p == PROM:
+            q = parse_qs(u.query).get("query", [""])[0]
+            body = next((b for part, b in PROM_ANSWERS if part in q), vec())
+            data = json.dumps(body).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            return
+        if p == "/api/v1/namespaces/kubik-system/configmaps":
+            data = json.dumps({"items": [], "metadata": {}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            return
         body = {"/api/v1/nodes": {"items": [{"metadata": {"name": n}, "status": {"allocatable": {"cpu": "2", "memory": "4Gi", "pods": "110"},
                                                                                   "conditions": [{"type": "Ready", "status": "True"}]}} for n in NODES]},
                 "/apis/apps/v1/replicasets": {"items": []},
@@ -129,4 +155,31 @@ print("signal: restored")
 r = subprocess.run(["build/kubik", "--plain", "--api=http://127.0.0.1:1"], capture_output=True, timeout=60)
 assert r.returncode == 1 and b"kubik:" in r.stderr, (r.returncode, r.stderr)
 print("dead API: ok")
+
+# 5. the recommendations as text: one workload, the reasons, read only
+prom = "--prom=vm/vm:8428"
+r = subprocess.run(["build/kubik", "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
+assert r.returncode == 0, r.stderr
+text = r.stdout.decode()
+assert "WORKLOAD" in text and "app/ReplicaSet/web-abc" in text, text[:300]
+assert "c x15" in text, "replicas were not merged"
+assert "CPU request" in text and "raise:" in text and "peak 200 MiB" in text, text
+assert "\x1b" not in text
+print("recommend (plain): ok")
+
+# 6. without a Prometheus: a message and status 1; in the screen the view says what to do
+r = subprocess.run(["build/kubik", "--plain", "--recommend", api], capture_output=True, timeout=60)
+assert r.returncode == 1 and b"--prom=NAMESPACE/SERVICE:PORT" in r.stderr, (r.returncode, r.stderr)
+out, status, _ = screen([(b"v", b"not available"), (b"q", b"\x1b[?1049l")], rows=24)
+assert os.WEXITSTATUS(status) == 0 and b"Recommendations are not available" in strip(out)
+print("recommend (no Prometheus): ok")
+
+# 7. the recommendations view in the screen: v, the table and the reasons, then back to the nodes
+out, status, _ = screen([(b"v", b"kubik recommendations"), (b"j", b"1/1"), (b"v", b"5 nodes, 16 pods"), (b"q", b"\x1b[?1049l")],
+                        rows=40, extra=(prom,))
+assert os.WEXITSTATUS(status) == 0, status
+text = strip(out)
+assert b"WORKLOAD" in text and b"app/ReplicaSet/web-abc" in text and b"memory request" in text, text[-600:]
+assert out.rstrip().endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l")
+print("recommend (screen): ok")
 server.shutdown()
