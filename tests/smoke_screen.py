@@ -20,6 +20,11 @@ def pods():
                           "status": {"phase": "Running"}})
     items.append({"metadata": {"name": "mute", "namespace": "app"}, "spec": {"nodeName": NODES[0], "containers": [{"name": "c"}]},
                   "status": {"phase": "Running"}})
+    # a pod that makes the first node busy (1.4 of 2 cores, with the others 83%): the hints move a small one
+    items.append({"metadata": {"name": "hog-0", "namespace": "app",
+                               "ownerReferences": [{"kind": "ReplicaSet", "name": "hog-rs", "controller": True}]},
+                  "spec": {"nodeName": NODES[0], "containers": [{"name": "c", "resources": {"requests": {"cpu": "1", "memory": "64Mi"}}}]},
+                  "status": {"phase": "Running"}})
     return {"items": items}
 
 def metrics():
@@ -29,6 +34,7 @@ def metrics():
             items.append({"metadata": {"name": "web-%d-%d" % (i, j), "namespace": "app"},
                           "containers": [{"name": "c", "usage": {"cpu": "%dm" % (50 + 40 * j), "memory": "%dMi" % (100 + 50 * j)}}]})
     items.append({"metadata": {"name": "mute", "namespace": "app"}, "containers": []})     # no number
+    items.append({"metadata": {"name": "hog-0", "namespace": "app"}, "containers": [{"name": "c", "usage": {"cpu": "1400m", "memory": "100Mi"}}]})
     return {"items": items}
 
 PROM = "/api/v1/namespaces/vm/services/vm:8428/proxy/api/v1/query"
@@ -65,6 +71,7 @@ class H(BaseHTTPRequestHandler):
                                                                                   "conditions": [{"type": "Ready", "status": "True"}]}} for n in NODES]},
                 "/apis/apps/v1/replicasets": {"items": []},
                 "/apis/autoscaling/v2/horizontalpodautoscalers": {"items": []},
+                "/apis/policy/v1/poddisruptionbudgets": {"items": []},
                 "/api/v1/pods": pods(),
                 "/apis/metrics.k8s.io/v1beta1/pods": metrics()}.get(p)
         code = 200 if body is not None else 404
@@ -85,7 +92,7 @@ r = subprocess.run(["build/kubik", "--plain", api], capture_output=True, timeout
 assert r.returncode == 0, r.stderr
 assert b"\x1b" not in r.stdout, "escape sequences in --plain"
 for n in NODES: assert n.encode() in r.stdout, n
-assert b"5 nodes, 16 pods" in r.stdout, r.stdout[-200:]
+assert b"5 nodes, 17 pods" in r.stdout, r.stdout[-200:]
 assert b"no number: 1 CPU, 1 RAM" in r.stdout, r.stdout[-200:]
 assert b"web-0-2" in r.stdout
 print("plain: ok")
@@ -175,11 +182,25 @@ assert os.WEXITSTATUS(status) == 0 and b"Recommendations are not available" in s
 print("recommend (no Prometheus): ok")
 
 # 7. the recommendations view in the screen: v, the table and the reasons, then back to the nodes
-out, status, _ = screen([(b"v", b"kubik recommendations"), (b"j", b"1/1"), (b"v", b"5 nodes, 16 pods"), (b"q", b"\x1b[?1049l")],
+out, status, _ = screen([(b"v", b"kubik recommendations"), (b"j", b"1/1"), (b"v", b"5 nodes, 17 pods"), (b"q", b"\x1b[?1049l")],
                         rows=40, extra=(prom,))
 assert os.WEXITSTATUS(status) == 0, status
 text = strip(out)
 assert b"WORKLOAD" in text and b"app/ReplicaSet/web-abc" in text and b"memory request" in text, text[-600:]
 assert out.rstrip().endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l")
 print("recommend (screen): ok")
+
+# 8. hints for the descheduler: the first node is busy, a small pod could move; text, list and blinking
+r = subprocess.run(["build/kubik", "--plain", "--hints", api], capture_output=True, timeout=60)
+assert r.returncode == 0, r.stderr
+text = r.stdout.decode()
+assert "alpha-1" in text and "app/web-0-1" in text and "advised" in text, text[:400]
+assert "not checked: node affinity" in text and "CPU" in text
+assert "\x1b" not in text
+print("hints (plain): ok")
+out, status, _ = screen([(b"", b"\x1b[48;2;215;35;35;38;2;255;255;255m"), (b"h", b"kubik hints"), (b"h", b"hints: 1"), (b"q", b"\x1b[?1049l")], rows=40)
+assert os.WEXITSTATUS(status) == 0, status
+text = strip(out)
+assert b"app/web-0-1" in text and b"nothing is evicted" in text, text[-500:]
+print("hints (screen, blinking): ok")
 server.shutdown()

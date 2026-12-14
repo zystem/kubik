@@ -48,9 +48,10 @@ suite "topology":
       if p.startsWith("/api/v1/nodes"): (200, nodes)
       elif p.startsWith("/apis/apps/v1/replicasets"): (200, replicaSets)
       elif p.startsWith("/apis/autoscaling/v2/"): (200, hpas)
+      elif p.startsWith("/apis/policy/v1/"): (200, """{"items":[]}""")
       elif "continue=abc%3D%3D" in p: (200, podsPage2)
       else: (200, podsPage1))
-    check asked.len == 5 and asked[4].contains("continue=abc%3D%3D")
+    check asked.len == 6 and asked[5].contains("continue=abc%3D%3D")
     check t.nodes.len == 2
     check t.nodes[0].cpu == 3.92 and t.nodes[0].mem == 7900.0 * 1048576 and t.nodes[0].pods == 110
     check t.nodes[0].ready and not t.nodes[0].unschedulable
@@ -123,6 +124,7 @@ suite "owners":
       if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
       elif p.startsWith("/apis/apps/v1/replicasets"): (403, "forbidden")
       elif p.startsWith("/apis/autoscaling/v2/"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/policy/v1/"): (200, """{"items":[]}""")
       elif "continue=" in p: (200, podsPage2)
       else: (200, podsPage1))
     check t.notes.len == 1 and "ReplicaSets not read" in t.notes[0]
@@ -156,6 +158,7 @@ suite "containers and HPAs":
       if p.startsWith("/api/v1/nodes"): (200, nodes)
       elif p.startsWith("/apis/apps/v1/replicasets"): (200, replicaSets)
       elif p.startsWith("/apis/autoscaling/v2/"): (200, hpas)
+      elif p.startsWith("/apis/policy/v1/"): (200, """{"items":[]}""")
       elif "continue=" in p: (200, podsPage2)
       else: (200, podsPage1))
     check t.hpasRead and t.hpas.len == 2
@@ -170,7 +173,45 @@ suite "containers and HPAs":
       if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
       elif p.startsWith("/apis/apps/v1/replicasets"): (200, """{"items":[]}""")
       elif p.startsWith("/apis/autoscaling/v2/"): (403, "forbidden")
+      elif p.startsWith("/apis/policy/v1/"): (200, """{"items":[]}""")
       elif "continue=" in p: (200, podsPage2)
       else: (200, podsPage1))
     check not t.hpasRead and t.hpas.len == 0
     check t.notes.len == 1 and "HorizontalPodAutoscalers not read" in t.notes[0]
+
+suite "disruption budgets and volumes":
+  test "a budget: labels and expressions select the pods of its namespace":
+    let d = parsePdb(parseJson("""{"metadata":{"name":"web","namespace":"app"},
+      "spec":{"selector":{"matchLabels":{"app":"web"},"matchExpressions":[{"key":"tier","operator":"NotIn","values":["batch"]}]}},
+      "status":{"disruptionsAllowed":1}}"""))
+    check d.disruptionsAllowed == 1 and d.name == "web"
+    var p = PodInfo(id: PodRef(ns: "app", pod: "x"), labels: {"app": "web", "tier": "front"}.toTable)
+    check d.selects(p)
+    p.labels["tier"] = "batch"
+    check not d.selects(p)
+    p.labels["tier"] = "front"
+    p.id.ns = "other"
+    check not d.selects(p)
+    p.id.ns = "app"
+    p.labels.del "app"
+    check not d.selects(p)
+    check parsePdb(parseJson("""{"metadata":{"name":"all","namespace":"app"},"spec":{"selector":{}},"status":{}}""")).selects(p)   # an empty selector selects every pod
+    check not parsePdb(parseJson("""{"metadata":{"name":"w","namespace":"app"},"spec":{"selector":{"matchExpressions":[{"key":"a","operator":"Weird"}]}}}""")).selects(p)
+
+  test "volumes: emptyDir and hostPath are local storage; claims are named":
+    let p = parsePod(parseJson("""{"metadata":{"name":"p","namespace":"app"},"spec":{"containers":[],
+      "volumes":[{"name":"c","emptyDir":{}},{"name":"d","persistentVolumeClaim":{"claimName":"data"}}]}}"""))
+    check p.localStorage and p.claims == @["data"]
+    let q = parsePod(parseJson("""{"metadata":{"name":"q","namespace":"app"},"spec":{"containers":[],"volumes":[{"name":"s","secret":{"secretName":"x"}}]}}"""))
+    check not q.localStorage and q.claims.len == 0
+
+  test "when the budgets cannot be listed, a note says so":
+    let t = readTopology(proc (p: string): Reply {.gcsafe.} =
+      if p.startsWith("/api/v1/nodes"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/apps/v1/replicasets"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/autoscaling/v2/"): (200, """{"items":[]}""")
+      elif p.startsWith("/apis/policy/v1/"): (403, "forbidden")
+      elif "continue=" in p: (200, podsPage2)
+      else: (200, podsPage1))
+    check not t.pdbsRead and t.pdbs.len == 0
+    check t.notes.len == 1 and "PodDisruptionBudgets not read" in t.notes[0]

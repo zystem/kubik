@@ -52,3 +52,10 @@ suite "the nodes of the screen":
   test "a node with no capacity does not divide by zero":
     let t = Topology(nodes: @[node("n1", 0, 0)], pods: @[pod("a", "x", "n1", 0, 0)])
     check nodeViews(t, @[use("a", "x", 1, GiB)])[0].used == [1.0, GiB]
+
+suite "blinking pods":
+  test "the pods named by the hints are flagged, in both strips":
+    let t = Topology(nodes: @[node("n1", 4, 8 * GiB)], pods: @[pod("a", "x", "n1", 0, 0), pod("a", "y", "n1", 0, 0)])
+    let vs = nodeViews(t, @[use("a", "x", 1, GiB), use("a", "y", 1, GiB)], evict = @[PodRef(ns: "a", pod: "y")])
+    for what in 0 .. 1:
+      for p in vs[0].pods[what]: check p.evict == (p.name == "y")

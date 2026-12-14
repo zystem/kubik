@@ -19,9 +19,12 @@ type
     podCount*: int                       ## pods scheduled on the node
     noCpu*, noMem*: int                  ## pods with no number of that kind
 
-proc nodeViews*(topo: Topology, now: seq[PodUsage]): seq[NodeView] =
+proc nodeViews*(topo: Topology, now: seq[PodUsage], evict: seq[PodRef] = @[]): seq[NodeView] =
+  ## `evict`: the pods that the descheduler hints advise to move; their strips blink.
   var byPod = initTable[(string, string), PodUsage]()
   for u in now: byPod[(u.id.ns, u.id.pod)] = u
+  var flagged = initTable[(string, string), bool]()
+  for e in evict: flagged[(e.ns, e.pod)] = true
   var index = initTable[string, int]()
   for n in topo.nodes:
     index[n.name] = result.len
@@ -39,7 +42,8 @@ proc nodeViews*(topo: Topology, now: seq[PodUsage]): seq[NodeView] =
         if what == 0: inc v.noCpu else: inc v.noMem
         continue
       v.pods[what].add Pod(name: p.id.pod, value: value[what],
-                           fill: if requests[what] > 0: clamp(value[what] / requests[what], 0.0, 1.0) else: 0.0)
+                           fill: if requests[what] > 0: clamp(value[what] / requests[what], 0.0, 1.0) else: 0.0,
+                           evict: (p.id.ns, p.id.pod) in flagged)
       v.used[what] += value[what]
     result[index[p.node]] = v
   for v in result.mitems:
