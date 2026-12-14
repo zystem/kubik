@@ -6,6 +6,7 @@
 ##   kubik                              the API through `kubectl proxy` (http://127.0.0.1:8001)
 ##   kubik --api=URL [--token-file=F] [--ca-file=F]
 ##   kubik --in-cluster                 the ServiceAccount of the Pod
+##   kubik --kubeconfig[=FILE] [--context=NAME]   a kubeconfig (token or client certificate)
 ##   kubik --plain                      one frame as text, no colour, no screen switching, then exit
 ##   kubik --rows=N --refresh=SECONDS   lines of one strip; seconds between reads (default 15)
 ##
@@ -24,7 +25,7 @@
 ## says how many there are: no number is never a zero.
 
 import std/[exitprocs, os, posix, strutils, termios, terminal, times]
-import kubeclient/config
+import kubeclient/[config, kubeconfig]
 import kubik/[usage, fetch, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
 
 const
@@ -44,6 +45,8 @@ proc restoreAndQuit(sig: cint) {.noconv.} =
 type
   Options = object
     api, tokenFile, caFile: string
+    kubeconfig, context: string
+    useKubeconfig: bool
     inCluster, plain, recommend, hints: bool
     rows: int
     refresh: int
@@ -59,7 +62,7 @@ type
     at: DateTime
 
 proc usageText(): string =
-  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
+  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--kubeconfig[=FILE]] [--context=NAME] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
   "             [--prom=NAMESPACE/SERVICE:PORT[/PATH]] [--recommend] [--window=DAYS] [--scrape=SECONDS] [--state-namespace=NAME]"
 
 proc parseArgs(args: seq[string]): Options =
@@ -68,6 +71,13 @@ proc parseArgs(args: seq[string]): Options =
   for a in args:
     if a == "--plain": result.plain = true
     elif a == "--in-cluster": result.inCluster = true
+    elif a == "--kubeconfig": result.useKubeconfig = true
+    elif a.startsWith("--kubeconfig="):
+      result.useKubeconfig = true
+      result.kubeconfig = a[13 .. ^1]
+    elif a.startsWith("--context="):
+      result.useKubeconfig = true
+      result.context = a[10 .. ^1]
     elif a == "--recommend": result.recommend = true
     elif a == "--hints": result.hints = true
     elif a.startsWith("--prom="): result.prom = a[7 .. ^1]
@@ -95,8 +105,13 @@ proc parseArgs(args: seq[string]): Options =
     else: quit "kubik: unknown option '" & a & "'\n" & usageText(), 2
 
 proc makeFetch(o: Options): Fetch =
+  if o.inCluster and o.useKubeconfig:
+    quit "kubik: --in-cluster and --kubeconfig/--context do not go together", 2
   var cfg =
-    try: (if o.inCluster: inClusterConfig() else: devConfig(o.api, o.tokenFile))
+    try:
+      if o.inCluster: inClusterConfig()
+      elif o.useKubeconfig: kubeconfigConfig(o.kubeconfig, o.context)
+      else: devConfig(o.api, o.tokenFile)
     except CatchableError as e: quit "kubik: " & e.msg, 1
   if o.caFile.len > 0: cfg.caFile = o.caFile
   viaKubeApi(cfg)

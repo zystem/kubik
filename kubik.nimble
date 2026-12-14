@@ -8,7 +8,7 @@ srcDir        = "src"
 # Dependencies
 
 requires "nim >= 2.2.0"
-requires "https://github.com/zystem/nim-kubeclient#v0.3.0"
+requires "https://github.com/zystem/nim-kubeclient#789699c6facc33e9478602bb07fa660726e3fd83"
 requires "unittest2 == 0.3.0"
 
 # Tasks

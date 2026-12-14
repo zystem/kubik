@@ -203,4 +203,24 @@ assert os.WEXITSTATUS(status) == 0, status
 text = strip(out)
 assert b"app/web-0-1" in text and b"nothing is evicted" in text, text[-500:]
 print("hints (screen, blinking): ok")
+# 9. a kubeconfig: two contexts, the second picked by --context; a missing one is named; no mix with --in-cluster
+import tempfile
+with tempfile.TemporaryDirectory() as d:
+    kc = os.path.join(d, "config")
+    url = "http://127.0.0.1:%d" % server.server_port
+    with open(kc, "w") as f:
+        f.write("apiVersion: v1\nkind: Config\ncurrent-context: dead\nclusters:\n"
+                "- name: dead\n  cluster:\n    server: http://127.0.0.1:1\n"
+                "- name: live\n  cluster:\n    server: %s\n"
+                "users:\n- name: u\n  user:\n    token: test-token\n"
+                "contexts:\n- name: dead\n  context:\n    cluster: dead\n    user: u\n"
+                "- name: live\n  context:\n    cluster: live\n    user: u\n" % url)
+    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--context=live"], capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert b"5 nodes, 17 pods" in r.stdout, r.stdout[-200:]
+    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--context=nope"], capture_output=True, timeout=60)
+    assert r.returncode == 1 and b'"nope" is not in the file' in r.stderr, r.stderr
+    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--in-cluster"], capture_output=True, timeout=60)
+    assert r.returncode == 2 and b"do not go together" in r.stderr, r.stderr
+print("kubeconfig: ok")
 server.shutdown()
