@@ -9,13 +9,20 @@
 ##   kubik --plain                      one frame as text, no colour, no screen switching, then exit
 ##   kubik --rows=N --refresh=SECONDS   lines of one strip; seconds between reads (default 15)
 ##
-## Keys: n or the right arrow: next page; p or the left arrow: previous; r: read now;
+## Recommendations of requests and limits (read only; nothing is written to the cluster):
+##   kubik --prom=NAMESPACE/SERVICE:PORT[/PATH]    a Prometheus or VictoriaMetrics that scrapes the
+##                                                 ringstore agent; reached through the API server
+##   kubik --prom=... --plain --recommend          the table and the reasons as text
+##   --window=DAYS (14)  --scrape=SECONDS (30)  --state-namespace=NAME (kubik-system)
+##
+## Keys: n or the right arrow: next page; p or the left arrow: previous; v: nodes or
+## recommendations; j/k or the down/up arrows move in the recommendations; r: read now;
 ## q or Enter: leave. A pod with no number of use is not drawn, and the status line
 ## says how many there are: no number is never a zero.
 
 import std/[exitprocs, os, posix, strutils, termios, terminal, times]
 import kubeclient/config
-import kubik/[usage, fetch, metricsk8s, topology, view, strips]
+import kubik/[usage, fetch, metricsk8s, topology, view, strips, ringprom, recoview, recoload]
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
@@ -34,23 +41,39 @@ proc restoreAndQuit(sig: cint) {.noconv.} =
 type
   Options = object
     api, tokenFile, caFile: string
-    inCluster, plain: bool
+    inCluster, plain, recommend: bool
     rows: int
     refresh: int
+    prom: string                         ## "NAMESPACE/SERVICE:PORT[/PATH]"
+    windowDays, scrapeSeconds: int
+    stateNamespace: string
   Snapshot = object
+    topo: Topology
     views: seq[NodeView]
     notes: seq[string]
     pods: int
     at: DateTime
 
 proc usageText(): string =
-  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--plain] [--rows=N] [--refresh=SECONDS]"
+  "usage: kubik [--api=URL] [--token-file=F] [--ca-file=F] [--in-cluster] [--plain] [--rows=N] [--refresh=SECONDS]\n" &
+  "             [--prom=NAMESPACE/SERVICE:PORT[/PATH]] [--recommend] [--window=DAYS] [--scrape=SECONDS] [--state-namespace=NAME]"
 
 proc parseArgs(args: seq[string]): Options =
-  result = Options(api: "http://127.0.0.1:8001", refresh: 15)
+  result = Options(api: "http://127.0.0.1:8001", refresh: 15, windowDays: 14, scrapeSeconds: 30,
+                   stateNamespace: "kubik-system")
   for a in args:
     if a == "--plain": result.plain = true
     elif a == "--in-cluster": result.inCluster = true
+    elif a == "--recommend": result.recommend = true
+    elif a.startsWith("--prom="): result.prom = a[7 .. ^1]
+    elif a.startsWith("--state-namespace="): result.stateNamespace = a[18 .. ^1]
+    elif a.startsWith("--window=") or a.startsWith("--scrape="):
+      let (name, v) = (a.split('=')[0], a.split('=')[1])
+      var n = 0
+      try: n = parseInt(v)
+      except ValueError: quit "kubik: " & name & " must be a number", 2
+      if n < 1: quit "kubik: " & name & " must be at least 1", 2
+      if name == "--window": result.windowDays = n else: result.scrapeSeconds = n
     elif a == "--help" or a == "-h": quit usageText(), 0
     elif a == "--version": quit "kubik " & Version, 0
     elif a.startsWith("--api="): result.api = a[6 .. ^1]
@@ -75,8 +98,9 @@ proc makeFetch(o: Options): Fetch =
 
 proc load(fetch: Fetch): Snapshot =
   let topo = readTopology(fetch)
-  let now = newMetricsApiSource(fetch).now()
-  result.views = nodeViews(topo, now)
+  let usageNow = newMetricsApiSource(fetch).now()
+  result.topo = topo
+  result.views = nodeViews(topo, usageNow)
   result.notes = topo.notes
   result.pods = topo.pods.len
   result.at = now()
@@ -114,11 +138,51 @@ proc statusText(s: Snapshot, o: Options, page, pages: int, error: string): strin
   if pages > 1: result.add "  page " & $(page + 1) & "/" & $pages & " (n, p)"
   result.add "  q to leave"
 
+proc promConfig(spec: string): PromConfig =
+  ## "NAMESPACE/SERVICE:PORT[/PATH]" -> the path of the service through the API server's proxy.
+  let slash = spec.find('/')
+  if slash <= 0 or slash == spec.high: quit "kubik: --prom must be NAMESPACE/SERVICE:PORT[/PATH]", 2
+  let ns = spec[0 ..< slash]
+  var rest = spec[slash + 1 .. ^1]
+  var path = ""
+  let more = rest.find('/')
+  if more >= 0:
+    path = rest[more .. ^1].strip(leading = false, chars = {'/'})
+    rest = rest[0 ..< more]
+  if not ns.allCharsInSet({'a'..'z', '0'..'9', '-'}) or
+     not rest.allCharsInSet({'a'..'z', 'A'..'Z', '0'..'9', '-', ':', '.'}):
+    quit "kubik: --prom has a character that is not allowed in a name", 2
+  ringprom.defaultConfig(fPrometheus, "/api/v1/namespaces/" & ns & "/services/" & rest & "/proxy" & path)
+
+type RecoState = object
+  loaded: bool
+  res: RecoResult
+  rows: seq[RecoRow]
+
+proc loadReco(fetch: Fetch, snap: Snapshot, o: Options): RecoState =
+  result.loaded = true
+  if o.prom.len == 0:
+    result.res.error = "No Prometheus or VictoriaMetrics was given. Start kubik with --prom=NAMESPACE/SERVICE:PORT: " &
+                       "a server that scrapes the ringstore agent (the recommendations need its metrics)."
+    return
+  let opts = defaultOptions(promConfig(o.prom), o.windowDays * 86400, o.scrapeSeconds, o.stateNamespace)
+  result.res = loadRecommendations(fetch, snap.topo, opts, int64(epochTime()))
+  if result.res.error.len == 0: result.rows = recoRows(result.res.collected, result.res.recs)
+
 proc runPlain(o: Options) =
   let s = try: load(makeFetch(o))
           except CatchableError as e: quit "kubik: " & e.msg, 1
   let cols = 100
   let rows = if o.rows > 0: o.rows else: 2
+  if o.recommend:
+    let st = loadReco(makeFetch(o), s, o)
+    if st.res.error.len > 0: quit "kubik: " & st.res.error, 1
+    echo renderRows(st.rows, 130, 0, st.rows.len, -1, true).join("\n")
+    for r in st.rows:
+      echo ""
+      echo detailLines(r, 120).join("\n")
+    for n in st.res.notes: echo "note: ", n
+    return
   echo frame(s, cols, rows, 0, s.views.len, false, true).join("\n")
   echo statusText(s, o, 0, 1, "")
   for n in s.notes: echo "note: ", n
@@ -145,9 +209,21 @@ proc runScreen(o: Options) =
     stdout.flushFile())
   stdout.write "\e[?1049h\e[2J\e[?25l"
   var page = 0
+  var view = 0                                 # 0: the nodes, 1: the recommendations
+  var reco: RecoState
+  var selected = 0
   var lastLoad = epochTime()
   var dirty = true
   var lastSize = (0, 0)
+  var message = ""                             # shown in the status line once: "loading..."
+  proc wrapLines(text: string, width: int): seq[string] =
+    var line = ""
+    for w in text.splitWhitespace:
+      if line.len > 0 and line.len + 1 + w.len > width:
+        result.add line
+        line = w
+      else: line.add (if line.len > 0: " " else: "") & w
+    if line.len > 0: result.add line
   while true:
     let cols = terminalWidth()
     let termRows = terminalHeight()
@@ -155,16 +231,40 @@ proc runScreen(o: Options) =
       lastSize = (cols, termRows)
       dirty = true
     if dirty:
-      let (rows, perPage) = layout(termRows, snap.views.len, o.rows)
-      let pages = max(1, (snap.views.len + perPage - 1) div perPage)
-      page = clamp(page, 0, pages - 1)
-      let lines = frame(snap, cols, rows, page * perPage, perPage, false, false)
-      var status = statusText(snap, o, page, pages, error)
-      if error.len > 0: status = "read failed: " & error & "  " & status
+      var lines: seq[string]
+      var status = ""
+      if view == 0:
+        let (rows, perPage) = layout(termRows, snap.views.len, o.rows)
+        let pages = max(1, (snap.views.len + perPage - 1) div perPage)
+        page = clamp(page, 0, pages - 1)
+        lines = frame(snap, cols, rows, page * perPage, perPage, false, false)
+        status = statusText(snap, o, page, pages, error)
+      else:
+        let detailH = clamp(termRows div 3, 6, 11)
+        let perPage = max(1, termRows - 2 - detailH)
+        if reco.res.error.len > 0:
+          lines = wrapLines("Recommendations are not available: " & reco.res.error, cols)
+          status = "kubik  v: nodes  r: try again  q to leave"
+        else:
+          selected = clamp(selected, 0, max(0, reco.rows.len - 1))
+          let first = (selected div perPage) * perPage
+          lines = renderRows(reco.rows, cols, first, perPage, selected, false)
+          while lines.len < perPage + 1: lines.add ""
+          lines.add "\e[38;2;90;90;100m" & "-".repeat(cols) & "\e[0m"
+          if reco.rows.len > 0:
+            for l in detailLines(reco.rows[selected], cols):
+              if lines.len < termRows - 1: lines.add l
+          for n in reco.res.notes:
+            for l in wrapLines("note: " & n, cols):
+              if lines.len < termRows - 1: lines.add "\e[38;2;200;180;120m" & l & "\e[0m"
+          status = "kubik recommendations  " & $reco.rows.len & " containers  " & $(selected + 1) & "/" & $reco.rows.len &
+                   "  j/k move  n/p page  v nodes  r reload  q to leave"
+      if error.len > 0 and view == 0: status = "read failed: " & error & "  " & status
+      if message.len > 0: status = message
       if status.len > cols: status = status[0 ..< cols]
       var text = "\e[H"
       for l in lines: text.add l & "\e[K\r\n"
-      text.add "\e[J\e[" & $termRows & ";1H" & (if error.len > 0: "\e[38;2;255;110;110m" else: "\e[38;2;200;200;200m") &
+      text.add "\e[J\e[" & $termRows & ";1H" & (if error.len > 0 and view == 0: "\e[38;2;255;110;110m" else: "\e[38;2;200;200;200m") &
                status & "\e[0m\e[K"
       stdout.write text
       stdout.flushFile()
@@ -175,20 +275,40 @@ proc runScreen(o: Options) =
       if keys.len == 0: break                    # end of input
       var i = 0
       var leave = false
+      var reload = false
       while i < keys.len:                        # several keys may arrive in one read
         var k = $keys[i]
         if keys[i] == '\e' and i + 2 < keys.len and keys[i + 1] == '[':
           k = keys[i .. i + 2]
           i += 2
         inc i
+        let perPage = max(1, termRows - 2 - clamp(termRows div 3, 6, 11))
         case k
         of "q", "Q", "\n", "\r": leave = true
-        of "n", "N", " ", "\e[C", "\e[B": inc page
-        of "p", "P", "\e[D", "\e[A": dec page
-        of "r": lastLoad = 0
+        of "v", "V":
+          view = 1 - view
+          if view == 1 and not reco.loaded: reload = true
+        of "r": (if view == 1: reload = true else: lastLoad = 0)
+        of "j", "J": (if view == 1: inc selected else: inc page)
+        of "k", "K": (if view == 1: dec selected else: dec page)
+        of "\e[B": (if view == 1: inc selected else: inc page)
+        of "\e[A": (if view == 1: dec selected else: dec page)
+        of "n", "N", " ", "\e[C": (if view == 1: selected += perPage else: inc page)
+        of "p", "P", "\e[D": (if view == 1: selected -= perPage else: dec page)
         else: discard
       if leave: break
       dirty = true
+      if reload:
+        message = "loading recommendations (queries over " & $o.windowDays & " days)..."
+        # draw the message first: the read blocks
+        stdout.write "\e[" & $termRows & ";1H\e[38;2;245;200;80m" & message & "\e[0m\e[K"
+        stdout.flushFile()
+        reco = try: loadReco(fetch, snap, o)
+               except CatchableError as e:
+                 var st = RecoState(loaded: true)
+                 st.res.error = e.msg
+                 st
+        message = ""
     if epochTime() - lastLoad >= float(o.refresh):
       lastLoad = epochTime()
       try:
