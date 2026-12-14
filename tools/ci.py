@@ -14,6 +14,8 @@ What runs:
      --xml:build/<name>.xml (unittest2 writes the JUnit file);
   2. the prototype build/proto, built in release mode;
   3. the pty checks tests/smoke_proto.py and tests/check_colours.py against it;
+  4. the program build/kubik (with kubeclient, bearssl_tls, bearssl and yyjson, fetched by commit)
+     and its pty check tests/smoke_screen.py against a fake API server;
      this script writes their result as build/smoke.xml (one case each) and
      reads it back like the others.
 A program fails when it does not build, exits with a status other than 0,
@@ -44,6 +46,14 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 
 # Warnings that are errors: a change that adds one of them does not build.
+# What the program itself needs (the same as `requires` of kubik.nimble and of kubeclient;
+# commits, not tags). (name, repository, commit, folder of the sources inside it)
+DEPS = [
+    ("kubeclient", "https://github.com/zystem/nim-kubeclient", "468056535f2eb6ed3e11c45e696b5d3fb0f44dd9", "src"),   # v0.3.0
+    ("bearssl_tls", "https://github.com/zystem/nim-bearssl-tls", "411348fc98657ac273338b5606151228d5ab35ec", "src"),
+    ("bearssl", "https://github.com/zystem/nim-bearssl", "ce8ff94f2482322ea9ca684f1d456af994ea67bb", ""),
+    ("yyjson", "https://github.com/zystem/nim-yyjson", "568ac42ca4cf59fa3ce60454699a535c2837ae4b", "src"),                # v1.0.0
+]
 STRICT_WARNINGS = "Deprecated UnusedImport XIsNeverRead UnreachableCode ResultShadowed GcUnsafe".split()
 
 
@@ -73,17 +83,33 @@ def install_nim(dest: Path) -> Path:
     return nim
 
 
-def fetch_unittest2(dest: Path) -> Path:
+def update_submodules(dest: Path) -> None:
+    """The C sources of BearSSL are a submodule of nim-bearssl; the commit it pins is fetched."""
+    if (dest / ".gitmodules").exists():
+        run(["git", "-C", dest, "submodule", "update", "--init", "--depth", "1"])
+
+
+def fetch_git(dest: Path, repo: str, commit: str) -> Path:
+    """A checkout of one commit (fetched by its hash, so a moved tag cannot change it)."""
     if (dest / ".git").exists():
         head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        if head == UNITTEST2_COMMIT:
+        if head == commit:
+            update_submodules(dest)
             return dest
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     run(["git", "-C", dest, "init", "-q"])
-    run(["git", "-C", dest, "fetch", "-q", "--depth", "1", UNITTEST2_REPO, UNITTEST2_COMMIT])
+    run(["git", "-C", dest, "fetch", "-q", "--depth", "1", repo, commit])
     run(["git", "-C", dest, "checkout", "-q", "FETCH_HEAD"])
+    head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if head != commit:
+        sys.exit(f"ci: {repo}: got {head}, expected {commit}")
+    update_submodules(dest)
     return dest
+
+
+def fetch_unittest2(dest: Path) -> Path:
+    return fetch_git(dest, UNITTEST2_REPO, UNITTEST2_COMMIT)
 
 
 def check_xml(path: Path) -> list:
@@ -181,11 +207,38 @@ def main() -> int:
         if problems:
             failed["smoke"] = problems
 
+    # the program itself, with kubeclient and the packages it needs, and its pty check
+    program = BUILD / "kubik"
+    try:
+        paths = []
+        for name, repo, commit, src in DEPS:
+            d = fetch_git(BUILD / "deps" / name, repo, commit)
+            paths.append(f"--path:{d / src if src else d}")
+        run(common + paths + [f"--nimcache:{BUILD / 'nimcache' / 'kubik'}", f"-o:{program}", ROOT / "src" / "kubik.nim"], cwd=ROOT)
+    except subprocess.CalledProcessError:
+        failed["kubik"] = ["build failed"]
+    else:
+        results = []
+        started = time.time()
+        print("+ python3 -I tests/smoke_screen.py", flush=True)
+        try:
+            status = subprocess.run([sys.executable, "-I", "tests/smoke_screen.py"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
+            problem = None if status == 0 else f"exit status {status}"
+        except subprocess.TimeoutExpired:
+            problem = "timed out"
+        results.append(("smoke_screen.py", time.time() - started, problem))
+        xml = BUILD / "smoke_screen.xml"
+        xml.unlink(missing_ok=True)
+        write_junit(xml, "pty checks of kubik", results)
+        problems = check_xml(xml)
+        if problems:
+            failed["smoke_screen"] = problems
+
     print()
     for name, problems in failed.items():
         for p in problems:
             print(f"ci: FAIL {name}: {p}")
-    total = len(tests) + 2
+    total = len(tests) + 3
     print(f"ci: {total - len(failed)} of {total} programs passed")
     return 1 if failed else 0
 

@@ -1,0 +1,132 @@
+"""Runs build/kubik against a fake API server (nodes, pods, metrics.k8s.io), in a pty:
+the screen shows the nodes and pods, pages with n and p, leaves with q and restores the
+terminal; --plain prints one frame; a pod with no number is counted, not drawn as zero;
+a dead API ends with a message and status 1."""
+import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import faulthandler
+faulthandler.dump_traceback_later(30, exit=True)    # a hang ends with a traceback, not a silent timeout
+MI = 1024 * 1024
+NODES = ["alpha-1", "alpha-2", "alpha-3", "alpha-4", "alpha-5"]
+
+def pods():
+    items = []
+    for i, n in enumerate(NODES):
+        for j in range(3):
+            items.append({"metadata": {"name": "web-%d-%d" % (i, j), "namespace": "app",
+                                       "ownerReferences": [{"kind": "ReplicaSet", "name": "web-abc", "controller": True}]},
+                          "spec": {"nodeName": n, "containers": [{"name": "c", "resources": {"requests": {"cpu": "100m", "memory": "64Mi"}}}]},
+                          "status": {"phase": "Running"}})
+    items.append({"metadata": {"name": "mute", "namespace": "app"}, "spec": {"nodeName": NODES[0], "containers": [{"name": "c"}]},
+                  "status": {"phase": "Running"}})
+    return {"items": items}
+
+def metrics():
+    items = []
+    for i in range(len(NODES)):
+        for j in range(3):
+            items.append({"metadata": {"name": "web-%d-%d" % (i, j), "namespace": "app"},
+                          "containers": [{"name": "c", "usage": {"cpu": "%dm" % (50 + 40 * j), "memory": "%dMi" % (100 + 50 * j)}}]})
+    items.append({"metadata": {"name": "mute", "namespace": "app"}, "containers": []})     # no number
+    return {"items": items}
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        body = {"/api/v1/nodes": {"items": [{"metadata": {"name": n}, "status": {"allocatable": {"cpu": "2", "memory": "4Gi", "pods": "110"},
+                                                                                  "conditions": [{"type": "Ready", "status": "True"}]}} for n in NODES]},
+                "/apis/apps/v1/replicasets": {"items": []},
+                "/apis/autoscaling/v2/horizontalpodautoscalers": {"items": []},
+                "/api/v1/pods": pods(),
+                "/apis/metrics.k8s.io/v1beta1/pods": metrics()}.get(p)
+        code = 200 if body is not None else 404
+        data = json.dumps(body if body is not None else {"message": "no"}).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), H)          # port 0: the kernel chooses
+api = "--api=http://127.0.0.1:%d" % server.server_port
+threading.Thread(target=server.serve_forever, daemon=True).start()
+strip = lambda b: re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", b)
+
+# 1. --plain: one frame, no escape sequences, the status line says what has no number
+r = subprocess.run(["build/kubik", "--plain", api], capture_output=True, timeout=60)
+assert r.returncode == 0, r.stderr
+assert b"\x1b" not in r.stdout, "escape sequences in --plain"
+for n in NODES: assert n.encode() in r.stdout, n
+assert b"5 nodes, 16 pods" in r.stdout, r.stdout[-200:]
+assert b"no number: 1 CPU, 1 RAM" in r.stdout, r.stdout[-200:]
+assert b"web-0-2" in r.stdout
+print("plain: ok")
+
+# 2. the screen in a pty of 14 lines: five nodes do not fit, so there are pages
+def screen(keys, rows=14, extra=()):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv("build/kubik", ["build/kubik", api, *extra])
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 100, 0, 0))
+    attrs = termios.tcgetattr(fd)
+    attrs[3] &= ~termios.ECHO
+    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    out = b""
+    def pump(until, since=0, secs=20):
+        nonlocal out
+        end = time.time() + secs
+        while time.time() < end and until not in out[since:]:
+            if select.select([fd], [], [], 0.1)[0]:
+                try: out += os.read(fd, 1 << 20)
+                except OSError: return
+    pump(b"q to leave")
+    marks = []
+    for k, want in keys:
+        marks.append(len(out))
+        os.write(fd, k)
+        pump(want, marks[-1])
+    pump(b"\x1b[?1049l", 0, 5)
+    try:
+        while True:
+            d = os.read(fd, 1 << 20)
+            if not d: break
+            out += d
+    except OSError: pass
+    return out, os.waitpid(pid, 0)[1], marks
+
+# keys that arrive together are all used: "nn" goes one page on (the second is clamped), "pq" goes back and leaves
+out, status, marks = screen([(b"n", b"page 2/"), (b"p", b"page 1/"), (b"nn", b"page 2/"), (b"pq", b"\x1b[?1049l")])
+assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+text = strip(out)
+assert b"page 1/" in text and b"page 2/" in text, "no pages"
+assert b"alpha-1" in text and b"alpha-5" in text, "a node is missing on every page"
+assert out.count(b"\x1b[48;2;") > 100, "no coloured cells"
+assert out.rstrip().endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l"), out[-40:]
+print("screen: pages, keys and restore ok")
+
+# 3. a signal restores the terminal (and the line settings)
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv("build/kubik", ["build/kubik", api])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 14, 100, 0, 0))
+o = b""
+while b"q to leave" not in o: o += os.read(fd, 1 << 20)
+os.kill(pid, signal.SIGTERM)
+try:
+    while True:
+        d = os.read(fd, 1 << 20)
+        if not d: break
+        o += d
+except OSError: pass
+st = os.waitpid(pid, 0)[1]
+assert o.endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l"), o[-30:]
+assert os.WIFEXITED(st) and os.WEXITSTATUS(st) == 128 + signal.SIGTERM, st
+print("signal: restored")
+
+# 4. a dead API: a message and status 1, no screen switching
+r = subprocess.run(["build/kubik", "--plain", "--api=http://127.0.0.1:1"], capture_output=True, timeout=60)
+assert r.returncode == 1 and b"kubik:" in r.stderr, (r.returncode, r.stderr)
+print("dead API: ok")
+server.shutdown()
