@@ -40,10 +40,27 @@ All the values are in `Policy`; none is read from a file yet.
 | Thin data, but a known OOM floor above the request | a raise to the floor (an OOM is a fact that needs no history) |
 | Waiting for CPU (PSI) above 0.05 s per second | said next to the CPU request: the node is busy and an honest request matters |
 
+## Where the numbers come from (the collector)
+
+[src/kubik/collect.nim](../src/kubik/collect.nim), 2026-12-14. Pure: the caller reads the sources and passes them in.
+
+| Input of the engine | Source |
+|---|---|
+| Requests and limits of each container, restarts, sidecars, runtime notes (JVM, Go: from the names of the environment variables only) | the pod spec and status ([topology.nim](../src/kubik/topology.nim)) |
+| An HPA on CPU or memory | `autoscaling/v2` HorizontalPodAutoscalers, matched to the pod's workload; **if they cannot be listed the CPU request is withheld** and a note says so |
+| CPU quantile and peak, memory peak, throttling, PSI, history, coverage | `ContainerStats` of a source; today `ringprom.containerStats` (Prometheus or VictoriaMetrics over the ringstore agent). The history of an instance is its uptime from `start_time_seconds`; the coverage is the scrape samples seen over those the history should hold |
+| The OOM floor | the store of floors ([design-oom-floor-store.md](design-oom-floor-store.md)); an entry that cannot be read makes **that workload's** floor unreadable; a failed listing makes all of them unreadable |
+
+The unit is a **container of a workload**, not a pod. Replicas are merged: the one with the longest history speaks
+(requests, limits, coverage, history); the quantile, peaks, throttling and PSI are the largest; restarts the largest.
+Static pods and pods that do not run are left out. The containers of one workload are judged together so the pod's QoS
+class is right.
+
 ## Not done
 
-- Reading the numbers into `ContainerInput` (the source, the topology, the floors, the HPA objects, the pod spec for
-  runtimes) is not written; this module only decides.
+- The history is per instance (the uptime of a container), not per workload: after a rollout every replica is young, and
+  the workload has no number for 7 days. Per-workload history needs the lanes of ringstore (its API source) and is not
+  read yet. The stats of the ringstore API source (`ringstore.nim`) are not adapted to `ContainerStats` either.
 - Trend and period (a leak, a monthly batch) are not looked at: the window is the only view.
 - Startup spikes are not separated from the steady part yet (needs the start-time signal in the history).
 - The advice about nodes (what is freed where) and the descheduler hints are separate work.

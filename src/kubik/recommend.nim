@@ -55,6 +55,7 @@ type
     floor*: int64                       ## the OOM floor (0 = none)
     floorUnreadable*: bool              ## the store of floors could not be read
     hpaCpu*, hpaMem*: bool              ## an HPA scales on this resource
+    hpaUnknown*: bool                   ## the HPAs could not be listed: nobody knows if one scales on CPU
     runtimeNote*: string                ## e.g. "JVM: change -Xmx with the limit"
 
   Verdict* = enum
@@ -119,6 +120,8 @@ proc cpuRequest(c: ContainerInput, p: Policy): Advice =
   if t.len > 0: return withheld(t)
   if c.hpaCpu:
     return withheld("an HPA scales on CPU: a new request moves its scaling point")
+  if c.hpaUnknown:
+    return withheld("the HPAs could not be listed, so kubik cannot tell if one scales on CPU")
   let rec = roundUpCpu(max(p.minCpu, c.cpuQuantile * p.cpuMargin))
   result = Advice(value: rec, verdict: classify(c.cpuReq, rec, p.deadband))
   result.why.add "p" & $int(round(p.cpuQuantile * 100)) & " " & fmtCpu(c.cpuQuantile) & " over " &

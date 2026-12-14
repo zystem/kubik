@@ -65,6 +65,13 @@ suite "CPU request":
     check one(c).cpuReq.verdict == vWithheld
     check anyWhy(one(c).cpuReq, "HPA")
 
+  test "HPAs that could not be listed: no CPU request, said why":
+    var c = base()
+    c.hpaUnknown = true
+    check one(c).cpuReq.verdict == vWithheld
+    check anyWhy(one(c).cpuReq, "could not be listed")
+    check one(c).memReq.verdict != vWithheld         # memory is not held back by it
+
   test "a crash loop blocks a lowering, not a raise":
     var c = base()
     c.restarts = 9

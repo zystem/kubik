@@ -18,6 +18,13 @@ type
     ready*, unschedulable*: bool
     labels*: Table[string, string]
     taints*: seq[Taint]
+  ContainerSpec* = object
+    name*, image*: string
+    cpuReq*, cpuLim*: float              ## cores; 0 = not set
+    memReq*, memLim*: float              ## bytes; 0 = not set
+    restarts*: int                       ## `restartCount` of the pod's status
+    sidecar*: bool                       ## a restartable init container
+    runtime*: string                     ## what the environment says about a JVM or a Go runtime; "" = nothing
   PodInfo* = object
     id*: PodRef
     node*: string                        ## "" while not scheduled
@@ -29,9 +36,15 @@ type
     nodeSelector*: Table[string, string]
     tolerations*: seq[Toleration]
     mirror*: bool                        ## a static pod: cannot be evicted
+    containers*: seq[ContainerSpec]      ## the containers and the sidecars, each with its own numbers
+  Hpa* = object
+    ns*, targetKind*, targetName*: string
+    cpu*, mem*: bool                     ## it scales on this resource (also per container)
   Topology* = object
     nodes*: seq[NodeInfo]
     pods*: seq[PodInfo]
+    hpas*: seq[Hpa]
+    hpasRead*: bool                      ## false: the HorizontalPodAutoscalers could not be listed (see `notes`)
     notes*: seq[string]                  ## what could not be read (e.g. ReplicaSets); the screen shows it
 
 proc str(n: JsonNode, key: string): string =
@@ -143,6 +156,36 @@ proc allLimited(spec: JsonNode, res: string): bool =
     if str(c, "restartPolicy") == "Always" and qty(field(c, "resources", "limits"), res) == 0: return false
   any
 
+proc runtimeNote(c: JsonNode): string =
+  ## From the names of the environment variables only; no metric, no guess from the image.
+  var jvm, go: seq[string]
+  for e in elems(field(c, "env")):
+    let n = str(e, "name")
+    if n in ["JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "JAVA_OPTS"]: jvm.add n
+    elif n in ["GOMEMLIMIT", "GOGC"]: go.add n
+  if jvm.len > 0:
+    result = "JVM options are set (" & jvm.join(", ") & "): change -Xmx or MaxRAMPercentage together with the memory limit"
+  if go.len > 0:
+    if result.len > 0: result.add "; "
+    result.add "Go runtime settings are set (" & go.join(", ") & "): change them together with the memory limit"
+
+proc containerSpecs(p: JsonNode): seq[ContainerSpec] =
+  let spec = field(p, "spec")
+  var restarts: Table[string, int]
+  for key in ["containerStatuses", "initContainerStatuses"]:
+    for s in elems(field(p, "status", key)):
+      restarts[str(s, "name")] = field(s, "restartCount").getInt
+  for (key, sidecarsOnly) in [("initContainers", true), ("containers", false)]:
+    for c in elems(field(spec, key)):
+      let sidecar = sidecarsOnly
+      if sidecarsOnly and str(c, "restartPolicy") != "Always": continue   # an init container that ends
+      let name = str(c, "name")
+      result.add ContainerSpec(
+        name: name, image: str(c, "image"), sidecar: sidecar,
+        cpuReq: qty(field(c, "resources", "requests"), "cpu"), cpuLim: qty(field(c, "resources", "limits"), "cpu"),
+        memReq: qty(field(c, "resources", "requests"), "memory"), memLim: qty(field(c, "resources", "limits"), "memory"),
+        restarts: restarts.getOrDefault(name), runtime: runtimeNote(c))
+
 proc parsePod*(p: JsonNode, replicaSets = ReplicaSetOwners()): PodInfo =
   let meta = field(p, "metadata")
   let spec = field(p, "spec")
@@ -169,6 +212,27 @@ proc parsePod*(p: JsonNode, replicaSets = ReplicaSetOwners()): PodInfo =
   result.memReq = podTotal(spec, "requests", "memory")
   result.cpuLim = if allLimited(spec, "cpu"): podTotal(spec, "limits", "cpu") else: 0.0
   result.memLim = if allLimited(spec, "memory"): podTotal(spec, "limits", "memory") else: 0.0
+  result.containers = containerSpecs(p)
+
+proc parseHpa*(h: JsonNode): Hpa =
+  let meta = field(h, "metadata")
+  result.ns = str(meta, "namespace")
+  result.targetKind = str(field(h, "spec", "scaleTargetRef"), "kind")
+  result.targetName = str(field(h, "spec", "scaleTargetRef"), "name")
+  for m in elems(field(h, "spec", "metrics")):
+    let name = case str(m, "type")
+      of "Resource": str(field(m, "resource"), "name")
+      of "ContainerResource": str(field(m, "containerResource"), "name")
+      else: ""
+    if name == "cpu": result.cpu = true
+    elif name == "memory": result.mem = true
+
+proc hpaOf*(t: Topology, p: PodInfo): tuple[cpu, mem: bool] =
+  ## Does an HPA scale the workload of this pod on CPU or memory?
+  for h in t.hpas:
+    if h.ns == p.id.ns and h.targetKind == p.ownerKind and h.targetName == p.ownerName:
+      if h.cpu: result.cpu = true
+      if h.mem: result.mem = true
 
 proc readTopology*(fetch: Fetch): Topology =
   ## Nodes and the pods that still count (not Succeeded, not Failed). The
@@ -183,6 +247,11 @@ proc readTopology*(fetch: Fetch): Topology =
     rs = replicaSetOwners(items)
   except SourceError as e:
     result.notes.add "ReplicaSets not read, pods are grouped by ReplicaSet: " & e.msg
+  try:
+    for h in pages(fetch, "/apis/autoscaling/v2/horizontalpodautoscalers"): result.hpas.add parseHpa(h)
+    result.hpasRead = true
+  except SourceError as e:
+    result.notes.add "HorizontalPodAutoscalers not read, a recommendation cannot tell if an HPA scales a workload: " & e.msg
   for p in pages(fetch, "/api/v1/pods"):
     let pod = parsePod(p, rs)
     if pod.phase notin ["Succeeded", "Failed"]: result.pods.add pod
