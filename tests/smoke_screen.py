@@ -28,6 +28,9 @@ def pods():
     for it in items: it["metadata"]["uid"] = "uid-" + it["metadata"]["name"]
     return {"items": items}
 
+FLOORS = {}             # name of a ConfigMap -> its object (the store of OOM floors)
+PUTS = []
+
 EVICTIONS = []          # (path, body) of every POST the program sent
 EVICT_CODE = [201]
 
@@ -58,8 +61,22 @@ PROM_ANSWERS = [("ringstore_info", vec(({"version": "0.3.1"}, "1"))),
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def do_PUT(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        obj = json.loads(self.rfile.read(n).decode())
+        PUTS.append(obj)
+        FLOORS[obj["metadata"]["name"]] = obj
+        data = json.dumps({"metadata": {"resourceVersion": "9"}}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_POST(self):
         n = int(self.headers.get("Content-Length", "0"))
+        if self.path.endswith("/selfsubjectreviews"):
+            self.rfile.read(n)
+            data = json.dumps({"status": {"userInfo": {"username": "anna"}}}).encode()
+            self.send_response(201); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            return
         EVICTIONS.append((self.path, self.rfile.read(n).decode()))
         data = json.dumps({"kind": "Status", "message": "Cannot evict pod as it would violate the pod's disruption budget."}).encode()
         self.send_response(EVICT_CODE[0]); self.send_header("Content-Type", "application/json")
@@ -75,8 +92,13 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
             return
+        if p.startswith("/api/v1/namespaces/kubik-system/configmaps/") and p.rsplit("/", 1)[1] in FLOORS:
+            data = json.dumps(FLOORS[p.rsplit("/", 1)[1]]).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            return
         if p == "/api/v1/namespaces/kubik-system/configmaps":
-            data = json.dumps({"items": [], "metadata": {}}).encode()
+            data = json.dumps({"items": list(FLOORS.values()), "metadata": {}}).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
             return
@@ -234,6 +256,33 @@ assert cm["metadata"]["labels"]["kubik.zystem.io/kind"] == "oom-floor" and "floo
 print("floors saved: ok")
 EVICTIONS.clear()
 EVICT_CODE[0] = 201
+
+# 12. lowering a floor by the button: needs --save-floors; asks; "n" writes nothing; "y" writes the measured peak by name
+import hashlib, time as _t
+def floor_cm(floor_bytes, set_at):
+    name = "oomfloor-" + hashlib.sha256(b"app/ReplicaSet/web-abc").hexdigest()[:16]
+    doc = {"schema": 1, "workload": {"namespace": "app", "kind": "ReplicaSet", "name": "web-abc"},
+           "containers": {"c": {"floorBytes": floor_bytes, "setAt": set_at, "source": "oom",
+                                "evidence": {"eventUid": "u1", "eventLastAt": set_at, "memLimit": floor_bytes, "workingSet": floor_bytes,
+                                             "margin": 1.2, "marginMinBytes": 104857600},
+                                "image": "", "seenImage": "", "appliedUntil": set_at, "appliedUids": ["u1"], "log": []}}}
+    return name, {"metadata": {"name": name, "resourceVersion": "5"}, "data": {"floor.json": json.dumps(doc)}}
+name, obj = floor_cm(900 * MI, int(_t.time()) - 13 * 86400)
+FLOORS[name] = obj
+def reco_keys(*steps, extra=()):
+    return screen([(b"v", b"kubik recommendations"), *steps, (b"q", b"\x1b[?1049l")], rows=40, extra=[prom, *extra])
+out, status, _ = reco_keys((b"l", b"--save-floors"))
+assert not PUTS
+out, status, _ = reco_keys((b"l", b"Lower the floor of app/web-abc c"), (b"n", b"not lowered: cancelled"), extra=["--save-floors"])
+assert os.WEXITSTATUS(status) == 0 and not PUTS, PUTS
+out, status, _ = reco_keys((b"l", b"Lower the floor of app/web-abc c"), (b"y", b"lowered web-abc/c floor"), extra=["--save-floors"])
+assert os.WEXITSTATUS(status) == 0 and len(PUTS) == 1, (status, PUTS)
+doc = json.loads(PUTS[0]["data"]["floor.json"])["containers"]["c"]
+assert doc["floorBytes"] == 200 * MI and doc["source"] == "button", doc
+assert doc["log"][-1]["by"] == "anna" and doc["log"][-1]["kind"] == "lower-button", doc
+print("floor lowered: ok")
+FLOORS.clear()
+PUTS.clear()
 
 # 10. eviction: off without --evict; asks first; "n" sends nothing; "y" posts an Eviction with the uid; 429 is reported
 out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"eviction is off"), (b"q", b"\x1b[?1049l")], rows=40)

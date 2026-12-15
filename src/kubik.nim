@@ -26,7 +26,7 @@
 
 import std/[exitprocs, os, posix, strutils, termios, terminal, times]
 import kubeclient/[config, kubeconfig]
-import kubik/[usage, fetch, evict, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
+import kubik/[usage, fetch, evict, floorlower, floorclient, floorstore, recommend, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
@@ -230,6 +230,12 @@ proc readKey(): string =
   let n = posix.read(0, addr buf, buf.len)
   for i in 0 ..< max(0, n): result.add buf[i]
 
+proc fitQuestion(head, tail: string, cols: int): string =
+  ## A question for the status line: the head is cut when it is too long, the answer keys at the end never are.
+  if head.len + tail.len <= cols: return head & tail
+  let keep = max(0, cols - tail.len - 3)
+  head[0 ..< min(head.len, keep)] & "..." & tail
+
 proc podOf(topo: Topology, id: PodRef): PodInfo =
   for p in topo.pods:
     if p.id.ns == id.ns and p.id.pod == id.pod: return p
@@ -238,6 +244,9 @@ proc runScreen(o: Options) =
   let cfg = makeConfig(o)
   let fetch = viaKubeApi(cfg)
   let send = if o.evict: viaKubeApiSend(cfg) else: nil
+  let floorSend = if o.saveFloors: viaKubeApiSend(cfg) else: nil
+  var lowerPlan: LowerPlan                     # the lowering of a floor that waits for "y"
+  var askingLower = false
   var pending: Hint                            # the hint that waits for "y"
   var asking = false
   var notice = ""                              # the answer to the last eviction, until the next key
@@ -307,8 +316,9 @@ proc runScreen(o: Options) =
             if lines.len < termRows - 1: lines.add "\e[38;2;200;180;120m" & l & "\e[0m"
         if asking:
           let cautious = pending.advice == haCaution
-          status = "Evict " & pending.pod.ns & "/" & pending.pod.pod & " from " & pending.node & "?  " &
-                   (if cautious: "CAUTION: " & pending.cautions.join("; ") & ".  capital Y = yes, " else: "y = yes, ") & "any other key = no"
+          status = fitQuestion("Evict " & pending.pod.ns & "/" & pending.pod.pod & " from " & pending.node & "?" &
+                               (if cautious: "  CAUTION: " & pending.cautions.join("; ") & "." else: ""),
+                               (if cautious: "  capital Y = yes, other = no" else: "  y = yes, other = no"), cols)
         elif notice.len > 0: status = notice
         else:
           status = "kubik hints  " & $hs.len & (if o.evict: "  e evict (asks first)" else: " (read only: --evict to allow)") &
@@ -331,8 +341,15 @@ proc runScreen(o: Options) =
           for n in reco.res.notes:
             for l in wrapLines("note: " & n, cols):
               if lines.len < termRows - 1: lines.add "\e[38;2;200;180;120m" & l & "\e[0m"
-          status = "kubik recommendations  " & $reco.rows.len & " containers  " & $(selected + 1) & "/" & $reco.rows.len &
-                   "  j/k move  n/p page  v nodes  r reload  q to leave"
+          if askingLower:
+            status = fitQuestion("Lower the floor of " & lowerPlan.workload.namespace & "/" & lowerPlan.workload.name & " " & lowerPlan.container &
+                                 " " & fmtMem(float(lowerPlan.floor)) & " > " & fmtMem(float(lowerPlan.measured)) &
+                                 " (peak of " & $lowerPlan.pods & " pod(s), " & lowerPlan.sinceText & ")?",
+                                 "  y = yes, other = no", cols)
+          elif notice.len > 0: status = notice
+          else:
+            status = "kubik recommendations  " & $reco.rows.len & " containers  " & $(selected + 1) & "/" & $reco.rows.len &
+                     "  j/k move  n/p page  l lower floor  v nodes  r reload  q to leave"
       if error.len > 0 and view == 0: status = "read failed: " & error & "  " & status
       if message.len > 0: status = message
       if status.len > cols: status = status[0 ..< cols]
@@ -357,6 +374,15 @@ proc runScreen(o: Options) =
           i += 2
         inc i
         let perPage = max(1, termRows - 2 - clamp(termRows div 3, 6, 11))
+        if askingLower:
+          askingLower = false
+          if k == "y" or k == "Y":
+            let st = newFloorStore(floorSend, o.stateNamespace)
+            let res = lowerFloor(st, lowerPlan, whoAmI(floorSend), int64(epochTime()))
+            notice = res.message
+            if res.outcome == loLowered: reload = true
+          else: notice = "not lowered: cancelled"
+          continue
         if asking:                              # the answer to the question: only y (Y for a caution) goes on
           asking = false
           if k == "Y" or (k == "y" and pending.advice == haAdvised):
@@ -368,6 +394,21 @@ proc runScreen(o: Options) =
           continue
         notice = ""
         case k
+        of "l", "L":
+          if view != 1 or reco.rows.len == 0: notice = "l: open the recommendations (v) and pick a container first"
+          elif not o.saveFloors: notice = "lowering a floor writes to the cluster: start kubik with --save-floors"
+          else:
+            let row = reco.rows[clamp(selected, 0, reco.rows.len - 1)]
+            if row.floor <= 0: notice = "this container has no OOM floor"
+            else:
+              stdout.write "\e[" & $termRows & ";1H\e[38;2;245;200;80mmeasuring the peak since the floor was set...\e[0m\e[K"
+              stdout.flushFile()
+              let plan = planLower(fetch, promConfig(o.prom), newFloorStore(floorSend, o.stateNamespace), snap.topo,
+                                   row.wref, row.container, int64(epochTime()))
+              if plan.ok:
+                lowerPlan = plan
+                askingLower = true
+              else: notice = "not lowered: " & plan.reason
         of "e", "E":
           if view != 2 or snap.hints.hints.len == 0: notice = "e: open the hints (h) and pick a pod first"
           elif not o.evict: notice = "eviction is off: start kubik with --evict (needs the right to create pods/eviction)"
