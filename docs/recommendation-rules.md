@@ -72,7 +72,8 @@ refuses every method but GET).
 - **No agent, no numbers.** Without `ringstore_info` on the server the view says so and shows nothing else. An OOM in the
   window raises the floor **in memory** for the advice and is counted as "not saved"; terminations of pods that no
   longer exist are counted, not assigned by name. With `--save-floors` the raised floors are also written to ConfigMaps in `--state-namespace` (see
-  [the design of the store](design-oom-floor-store.md)); without it the note says so.
+  [the design of the store](design-oom-floor-store.md)); without it the note says so. `l` on a container with a floor lowers it
+  to the peak measured since the floor was set, after a question (same flag).
 
 ## Not done
 

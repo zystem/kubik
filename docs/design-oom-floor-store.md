@@ -144,6 +144,18 @@ off unless the Role has it). No automatic deletion.
    conflicts. The first refusal for lack of right stops the other writes of that run.
    Run: 14 cases against a stand-in `Send` (created once with the event inside, a conflict, no right, stored by another
    run, no send) and a pty/plain run against a fake API server (one ConfigMap created in `kubik-system`).
-   **Not run on a real cluster.** Not done: the lowering (button and quiet period), `new-version-seen`, the name of the
-   user from `SelfSubjectReview` (the log says `kubik`), and the removal of floors of gone workloads.
+   **Not run on a real cluster.** Not done: the lowering after a quiet period, `new-version-seen`, and the removal of
+   floors of gone workloads.
+6. Done 2026-12-14: the button (`src/kubik/floorlower.nim`, key `l` in the recommendations view, needs `--save-floors`).
+   `l` on a container that has a floor measures the largest working set of the **live pods of the workload since the floor
+   was set** (one `max_over_time` query over that span), then asks `Lower the floor of ns/name container A > B (peak of N
+   pods, D d)? y = yes, other = no`. Only `y` writes: `FloorStore.update` reads the document again and applies
+   `lowerByButton` to it, so a floor that somebody else changed meanwhile is not overwritten blindly. The new floor is the
+   measured number itself (no margin; the recommendation adds its own buffer on top of the peak). The log gets
+   `lower-button` with the user's name from `SelfSubjectReview` (`unknown` when the API does not answer, never a guess) and
+   the old and new value. Refused with the reason on the status line: no floor, less than one day since the floor, the
+   store cannot be read, no measurement of the live pods (pods that are gone are not counted: they are never mapped by
+   name), the peak is not below the floor.
+   Run: 7 cases of the module (plan, refusals, write with the log, `unknown`, concurrent change) and a pty run with a fake
+   API (needs the flag; `n` writes nothing; `y` writes 200 MiB with `by: anna`). **Not run on a real cluster.**
 

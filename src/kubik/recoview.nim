@@ -3,11 +3,13 @@
 ## below it. Pure: no terminal and no network. `plain` gives no colour and ASCII marks.
 
 import std/[algorithm, strutils]
-import ./[collect, recommend]
+import ./[collect, recommend, floorstore]
 
 type
   RecoRow* = object
     workload*: string                    ## "namespace/Kind/name"
+    wref*: WorkloadRef
+    floor*: int64                        ## the stored OOM floor of this container; 0: none
     container*: string
     replicas*: int
     sidecar*: bool
@@ -39,7 +41,7 @@ proc recoRows*(c: Collected, recs: seq[Recommendation]): seq[RecoRow] =
   ## `recs` come from `collect.recommendations(c)`: one for each item, in order.
   doAssert recs.len == c.items.len
   for i, it in c.items:
-    result.add RecoRow(workload: it.workload.namespace & "/" & it.workload.kind & "/" & it.workload.name,
+    result.add RecoRow(wref: it.workload, floor: it.input.floor, workload: it.workload.namespace & "/" & it.workload.kind & "/" & it.workload.name,
                        container: it.container, replicas: it.replicas, sidecar: it.sidecar, rec: recs[i],
                        cur: (it.input.cpuReq, it.input.cpuLim, float(it.input.memReq), float(it.input.memLim)))
   result.sort(proc (a, b: RecoRow): int = cmp((rank(a.rec), a.workload, a.container), (rank(b.rec), b.workload, b.container)))
