@@ -154,7 +154,12 @@ def main() -> int:
     nim = str(install_nim(a.install_nim.resolve())) if a.install_nim else "nim"
     unittest2 = a.unittest2.resolve() if a.unittest2 else fetch_unittest2(BUILD / "deps" / "unittest2")
     strict = [f"--warningAsError:{n}:on" for n in STRICT_WARNINGS]
-    common = [nim, "c", "--hints:off", "--threads:on", "--mm:orc", f"--path:{ROOT / 'src'}", f"--path:{unittest2}", *strict]
+    # the packages the program needs, fetched by commit: the tests build with them too (yyjson reads the JSON)
+    paths = []
+    for name, repo, commit, src in DEPS:
+        d = fetch_git(BUILD / "deps" / name, repo, commit)
+        paths.append(f"--path:{d / src if src else d}")
+    common = [nim, "c", "--hints:off", "--threads:on", "--mm:orc", f"--path:{ROOT / 'src'}", f"--path:{unittest2}", *strict, *paths]
     run([nim, "--version"])
 
     failed = {}
@@ -210,11 +215,7 @@ def main() -> int:
     # the program itself, with kubeclient and the packages it needs, and its pty check
     program = BUILD / "kubik"
     try:
-        paths = []
-        for name, repo, commit, src in DEPS:
-            d = fetch_git(BUILD / "deps" / name, repo, commit)
-            paths.append(f"--path:{d / src if src else d}")
-        run(common + paths + [f"--nimcache:{BUILD / 'nimcache' / 'kubik'}", f"-o:{program}", ROOT / "src" / "kubik.nim"], cwd=ROOT)
+        run(common + [f"--nimcache:{BUILD / 'nimcache' / 'kubik'}", f"-o:{program}", ROOT / "src" / "kubik.nim"], cwd=ROOT)
     except subprocess.CalledProcessError:
         failed["kubik"] = ["build failed"]
     else:

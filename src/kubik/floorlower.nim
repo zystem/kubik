@@ -7,7 +7,7 @@
 ## writes through `FloorStore.update`, which reads the document again and applies the rule to it.
 
 import std/[tables, json, httpcore]
-import ./[usage, topology, floorstore, floorclient, ringprom]
+import ./[usage, topology, floorstore, floorclient, ringprom, jsonsafe]
 
 const
   MinSecondsSinceFloor* = 86400            ## less than a day of data after the floor is no evidence
@@ -71,7 +71,7 @@ proc whoAmI*(send: Send): string =
     let r = send(HttpPost, "/apis/authentication.k8s.io/v1/selfsubjectreviews",
                  $(%*{"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"}))
     if r.code in [200, 201]:
-      let name = parseJson(r.body){"status", "userInfo", "username"}.getStr
+      let name = at(parseJsonText(r.body), "status", "userInfo", "username").getStr
       if name.len > 0: return name
   except CatchableError: discard
   "unknown"

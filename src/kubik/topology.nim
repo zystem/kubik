@@ -4,7 +4,7 @@
 ## labels and taints that a descheduler strategy needs.
 
 import std/[json, strutils, tables, uri]
-import ./[usage, metricsk8s]
+import ./[usage, metricsk8s, jsonsafe]
 
 type
   Taint* = object
@@ -65,10 +65,14 @@ proc str(n: JsonNode, key: string): string =
   if n.kind == JObject and n.hasKey(key) and n[key].kind == JString: n[key].getStr else: ""
 
 proc field(n: JsonNode, keys: varargs[string]): JsonNode =
-  result = n
+  # `result = n` first and `return newJNull()` later leaks `n` in Nim 2.4.0 with ORC:
+  # readTopology leaked every document it read (found by the fuzz target f_topology,
+  # 2026-12-16). A local variable does not.
+  var cur = n
   for k in keys:
-    if result.kind != JObject or not result.hasKey(k): return newJNull()
-    result = result[k]
+    if cur.kind != JObject or not cur.hasKey(k): return newJNull()
+    cur = cur[k]
+  cur
 
 proc elems(n: JsonNode): seq[JsonNode] =
   if n.kind == JArray: n.elems else: @[]
@@ -88,13 +92,19 @@ proc get(fetch: Fetch, path: string): JsonNode =
   if r.code != 200:
     raise newException(SourceError, "kubernetes API: HTTP " & $r.code & " for " & path.split('?')[0] &
                        ": " & r.body[0 ..< min(r.body.len, 200)])
-  try: result = parseJson(r.body)
+  try: result = parseJsonText(r.body)
   except JsonParsingError: raise newException(SourceError, "kubernetes API: not JSON for " & path.split('?')[0])
+
+const MaxPages = 1000     ## pages of one list (500 items each): a server that never stops is an error
 
 iterator pages(fetch: Fetch, path: string, limit = 500): JsonNode =
   ## The items of a list, page by page (`limit` and `continue`).
   var cont = ""
+  var n = 0
   while true:
+    inc n
+    if n > MaxPages:
+      raise newException(SourceError, "kubernetes API: more than " & $MaxPages & " pages for " & path)
     let q = path & "?limit=" & $limit & (if cont.len > 0: "&continue=" & encodeUrl(cont) else: "")
     let doc = get(fetch, q)
     if doc.kind != JObject or not doc.hasKey("items") or doc["items"].kind != JArray:

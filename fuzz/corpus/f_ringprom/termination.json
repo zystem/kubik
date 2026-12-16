@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"namespace":"app","pod":"web-abc-1","container":"c","reason":"OOMKilled","exit_code":"137","uid":"u1","qos":"Burstable","node":"n1"},"value":[1700000000,"1700000000"]}]}}

@@ -9,7 +9,7 @@
 ## It takes a `Fetch` (GET) and a `Send` (POST) so that a test can answer in place of the API server.
 
 import std/[json, httpcore, strutils]
-import ./[usage, floorclient]
+import ./[usage, floorclient, jsonsafe]
 
 type
   Outcome* = enum
@@ -35,7 +35,7 @@ proc eviction*(ns, pod, uid: string): string =
 proc statusMessage(body: string): string =
   ## The `message` of a Status object, cut; "" when the body is not one.
   try:
-    let m = parseJson(body){"message"}.getStr
+    let m = parseJsonText(body){"message"}.getStr
     result = if m.len > 100: m[0 ..< 100] & "..." else: m
   except CatchableError: discard
 
@@ -51,13 +51,13 @@ proc evictPod*(fetch: Fetch, send: Send, ns, pod, uid, node: string): EvictResul
     return EvictResult(outcome: eoForbidden, message: "not allowed to read the pod (HTTP " & $g.code & ")")
   if g.code != 200: return EvictResult(outcome: eoFailed, message: "could not read the pod (HTTP " & $g.code & ")")
   var doc: JsonNode
-  try: doc = parseJson(g.body)
+  try: doc = parseJsonText(g.body)
   except CatchableError: return EvictResult(outcome: eoFailed, message: "the pod was not valid JSON")
-  if doc{"metadata", "uid"}.getStr != uid:
+  if at(doc, "metadata", "uid").getStr != uid:
     return EvictResult(outcome: eoChanged, message: "not evicted: another pod has this name now")
-  if doc{"spec", "nodeName"}.getStr != node:
+  if at(doc, "spec", "nodeName").getStr != node:
     return EvictResult(outcome: eoChanged, message: "not evicted: the pod is on another node now")
-  if doc{"metadata", "deletionTimestamp"}.getStr.len > 0:
+  if at(doc, "metadata", "deletionTimestamp").getStr.len > 0:
     return EvictResult(outcome: eoChanged, message: "not evicted: the pod is terminating already")
   let r = send(HttpPost, podPath(ns, pod) & "/eviction", eviction(ns, pod, uid))
   let why = statusMessage(r.body)

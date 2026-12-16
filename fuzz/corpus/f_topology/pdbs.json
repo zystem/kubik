@@ -1,0 +1,1 @@
+{"items":[{"metadata":{"name":"p","namespace":"app"},"spec":{"selector":{"matchLabels":{"app":"web"}}},"status":{"disruptionsAllowed":0}}],"metadata":{"continue":"tok"}}

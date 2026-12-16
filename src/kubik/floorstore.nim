@@ -12,6 +12,7 @@
 ##  * an unknown newer `schema` is refused, never rewritten.
 
 import std/[json, strutils, tables, algorithm, math]
+import ./jsonsafe
 
 const
   SchemaVersion* = 1
@@ -356,24 +357,39 @@ proc parseKind(s, ctx: string, T: typedesc[enum]): T =
   except ValueError: fail(ctx & ": unknown value '" & s & "'")
 
 proc decodeDecision(n: JsonNode, ctx: string): Decision =
-  Decision(at: reqInt(n, "at", ctx), by: reqStr(n, "by", ctx),
-           kind: parseKind(reqStr(n, "kind", ctx), ctx & ".kind", DecisionKind),
-           oldBytes: reqInt(n, "old", ctx), newBytes: reqInt(n, "new", ctx),
-           reason: optStr(n, "reason", ctx))
+  # Every field is read into a variable first, and the object is built last: an
+  # exception in the middle of an object constructor leaks the fields that were
+  # already made (found by the fuzz target f_floor, 2026-12-16).
+  let at = reqInt(n, "at", ctx)
+  let by = reqStr(n, "by", ctx)
+  let kind = parseKind(reqStr(n, "kind", ctx), ctx & ".kind", DecisionKind)
+  let oldBytes = reqInt(n, "old", ctx)
+  let newBytes = reqInt(n, "new", ctx)
+  let reason = optStr(n, "reason", ctx)
+  result = Decision(at: at, by: by, kind: kind, oldBytes: oldBytes, newBytes: newBytes,
+                    reason: reason)
 
 proc decodeContainer(n: JsonNode, ctx: string): ContainerFloor =
   let ev = reqObj(n, "evidence", ctx)
+  let ectx = ctx & ".evidence"
+  # Fields first, objects last: see decodeDecision.
+  let eventUid = optStr(ev, "eventUid", ectx)
+  let eventLastAt = reqInt(ev, "eventLastAt", ectx)
+  let memLimit = reqInt(ev, "memLimit", ectx)
+  let workingSet = reqInt(ev, "workingSet", ectx)
+  let margin = reqFloat(ev, "margin", ectx)
+  let marginMinBytes = reqInt(ev, "marginMinBytes", ectx)
+  let floorBytes = reqInt(n, "floorBytes", ctx)
+  let setAt = reqInt(n, "setAt", ctx)
+  let source = parseKind(reqStr(n, "source", ctx), ctx & ".source", FloorSource)
+  let image = optStr(n, "image", ctx)
+  let seenImage = optStr(n, "seenImage", ctx)
+  let appliedUntil = reqInt(n, "appliedUntil", ctx)
   result = ContainerFloor(
-    floorBytes: reqInt(n, "floorBytes", ctx), setAt: reqInt(n, "setAt", ctx),
-    source: parseKind(reqStr(n, "source", ctx), ctx & ".source", FloorSource),
-    evidence: Evidence(eventUid: optStr(ev, "eventUid", ctx & ".evidence"),
-                       eventLastAt: reqInt(ev, "eventLastAt", ctx & ".evidence"),
-                       memLimit: reqInt(ev, "memLimit", ctx & ".evidence"),
-                       workingSet: reqInt(ev, "workingSet", ctx & ".evidence"),
-                       margin: reqFloat(ev, "margin", ctx & ".evidence"),
-                       marginMinBytes: reqInt(ev, "marginMinBytes", ctx & ".evidence")),
-    image: optStr(n, "image", ctx), seenImage: optStr(n, "seenImage", ctx),
-    appliedUntil: reqInt(n, "appliedUntil", ctx))
+    floorBytes: floorBytes, setAt: setAt, source: source,
+    evidence: Evidence(eventUid: eventUid, eventLastAt: eventLastAt, memLimit: memLimit,
+                       workingSet: workingSet, margin: margin, marginMinBytes: marginMinBytes),
+    image: image, seenImage: seenImage, appliedUntil: appliedUntil)
   if n.hasKey("appliedUids"):
     if n["appliedUids"].kind != JArray: fail(ctx & ": 'appliedUids' must be an array")
     for u in n["appliedUids"].elems:
@@ -389,7 +405,7 @@ proc decode*(text: string): FloorDoc =
   ## nothing from it and never rewrite it), `FloorError` for anything else wrong.
   if text.len > MaxDocBytes: fail("the document is above the limit of " & $MaxDocBytes)
   var root: JsonNode
-  try: root = parseJson(text)
+  try: root = parseJsonText(text)
   except CatchableError as e: fail("not JSON: " & e.msg)
   if root.kind != JObject or not root.hasKey("schema") or root["schema"].kind != JInt:
     fail("'schema' must be an integer")
@@ -398,12 +414,17 @@ proc decode*(text: string): FloorDoc =
     raise newException(FloorSchemaError, "schema " & $schema & " is newer than " & $SchemaVersion)
   if schema < 1: fail("schema " & $schema & " is not known")
   let w = reqObj(root, "workload", "doc")
-  result = FloorDoc(schema: schema, workload: WorkloadRef(
-    namespace: reqStr(w, "namespace", "workload"), kind: reqStr(w, "kind", "workload"),
-    name: reqStr(w, "name", "workload")))
+  let wns = reqStr(w, "namespace", "workload")
+  let wkind = reqStr(w, "kind", "workload")
+  let wname = reqStr(w, "name", "workload")
+  result = FloorDoc(schema: schema, workload: WorkloadRef(namespace: wns, kind: wkind, name: wname))
   if result.workload.namespace.len == 0 or result.workload.kind.len == 0 or
      result.workload.name.len == 0:
     fail("workload: namespace, kind and name must not be empty")
+  # The value is made before the table is touched: `t[key] = f()` copies the key
+  # first, and when `f()` raises that copy leaks (the fuzz target f_floor found it,
+  # Nim 2.4.0, 2026-12-16).
   for name, c in reqObj(root, "containers", "doc"):
     if c.kind != JObject: fail("containers." & name & " must be an object")
-    result.containers[name] = decodeContainer(c, "containers." & name)
+    let floor = decodeContainer(c, "containers." & name)
+    result.containers[name] = floor

@@ -1,0 +1,1 @@
+{"items":[{"metadata":{"name":"h","namespace":"app"},"spec":{"scaleTargetRef":{"kind":"Deployment","name":"web"},"metrics":[{"type":"Resource","resource":{"name":"cpu"}}]}}],"metadata":{"continue":"tok"}}

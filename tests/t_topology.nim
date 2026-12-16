@@ -215,3 +215,11 @@ suite "disruption budgets and volumes":
       else: (200, podsPage1))
     check not t.pdbsRead and t.pdbs.len == 0
     check t.notes.len == 1 and "PodDisruptionBudgets not read" in t.notes[0]
+
+  test "a server that never ends a list is an error, not an endless loop":
+    var calls = 0
+    expect SourceError:
+      discard readTopology(proc (p: string): Reply {.gcsafe.} =
+        {.cast(gcsafe).}: inc calls
+        (200, """{"metadata":{"continue":"again"},"items":[]}"""))
+    check calls == 1000

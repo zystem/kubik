@@ -1,13 +1,13 @@
 ## Usage from the `metrics.k8s.io` API: metrics-server, or ringstore with its
 ## metrics API on. Current values only, no history.
 
-import std/[json, parseutils]
-import ./usage
+import std/json
+import ./[usage, jsonsafe]
 
 proc quantity*(s: string): float =
   ## "250m" -> 0.25, "123456n" -> 0.000123456, "1024Ki" -> 1048576, "2" -> 2
   var v: float
-  let n = parseFloat(s, v)
+  let n = parseDecimal(s, v)
   if n == 0: raise newException(SourceError, "not a quantity: " & s)
   let unit = s[n .. ^1]
   let k = case unit
@@ -36,23 +36,23 @@ proc newMetricsApiSource*(fetch: Fetch, name = "metrics.k8s.io"): Usage =
       raise newException(SourceError, "HTTP " & $r.code & " for the metrics API: " &
                          r.body[0 ..< min(r.body.len, 200)])
     var j: JsonNode
-    try: j = parseJson(r.body)
+    try: j = parseJsonText(r.body)
     except JsonParsingError, ValueError:
       raise newException(SourceError, "the metrics API did not answer with JSON")
-    if j{"items"}.isNil or j["items"].kind != JArray:
+    if kindOf(j{"items"}) != JArray:
       raise newException(SourceError, "the metrics API answer has no items")
     for item in j["items"]:
-      var u = PodUsage(id: PodRef(ns: item{"metadata", "namespace"}.getStr,
-                                  pod: item{"metadata", "name"}.getStr))
+      var u = PodUsage(id: PodRef(ns: at(item, "metadata", "namespace").getStr,
+                                  pod: at(item, "metadata", "name").getStr))
       var cpuSeen, memSeen, cpuMissing, memMissing = 0
-      for c in item{"containers"}:
-        if c{"usage", "cpu"}.isNil: inc cpuMissing
+      for c in elemsOf(item{"containers"}):
+        if at(c, "usage", "cpu").isNil: inc cpuMissing
         else:
-          u.cpu += quantity(c{"usage", "cpu"}.getStr)
+          u.cpu += quantity(at(c, "usage", "cpu").getStr)
           inc cpuSeen
-        if c{"usage", "memory"}.isNil: inc memMissing
+        if at(c, "usage", "memory").isNil: inc memMissing
         else:
-          u.mem += quantity(c{"usage", "memory"}.getStr)
+          u.mem += quantity(at(c, "usage", "memory").getStr)
           inc memSeen
       # a number only when every container gave it; a pod with no containers listed has none
       u.hasCpu = cpuSeen > 0 and cpuMissing == 0
