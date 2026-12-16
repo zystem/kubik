@@ -17,6 +17,16 @@ const
   MaxDepth = 512          ## nesting of arrays and objects; deeper is an error
   MaxNumberChars = 400    ## a decimal number longer than this is not a number
 
+proc clampInt64*(v: float): int64 =
+  ## `int64(v)` is undefined behaviour for a value outside the range (a metric
+  ## line can say 1.7e22) and for NaN; here those give the end of the range and 0.
+  if v != v: 0'i64
+  elif v >= 9.2e18: high(int64)
+  elif v <= -9.2e18: low(int64)
+  else: int64(v)
+
+proc clampInt*(v: float): int = int(clampInt64(v))
+
 proc kindOf*(n: JsonNode): JsonNodeKind =
   if n.isNil: JNull else: n.kind
 

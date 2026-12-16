@@ -1,4 +1,4 @@
-import std/[json, strutils]
+import std/[json, strutils, math]
 import unittest2
 import kubik/jsonsafe
 
@@ -48,3 +48,10 @@ suite "jsonsafe":
     check at(j, "n", "b").isNil
     check at(nil, "a").isNil
     check at(j).getStr == ""
+
+  test "clampInt64 and clampInt do not overflow":
+    check clampInt64(1.7e22) == high(int64)
+    check clampInt64(-1.7e22) == low(int64)
+    check clampInt64(Nan) == 0
+    check clampInt64(12.9) == 12
+    check clampInt(-3.5) == -3

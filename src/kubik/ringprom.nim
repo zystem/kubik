@@ -258,14 +258,14 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
                         qos: l{"qos"}.getStr, node: l{"node"}.getStr, exitCode: code,
                         evicted: l{"container"}.getStr.len == 0)
       case idx
-      of 0: t.lastAt = int64(v)
-      of 1: t.firstAt = int64(v)
-      of 2: t.count = int(v)
-      of 3: t.missed = int(v)
-      of 4: t.workingSet = int64(v)
-      of 5: t.memLimit = int64(v)
-      of 6: t.memRequest = int64(v)
-      else: t.restartCount = int(v)
+      of 0: t.lastAt = clampInt64(v)
+      of 1: t.firstAt = clampInt64(v)
+      of 2: t.count = clampInt(v)
+      of 3: t.missed = clampInt(v)
+      of 4: t.workingSet = clampInt64(v)
+      of 5: t.memLimit = clampInt64(v)
+      of 6: t.memRequest = clampInt64(v)
+      else: t.restartCount = clampInt(v)
       byKey[key] = t
   for t in byKey.values: result.add t
   result.sort(proc (a, b: Termination): int = cmp((a.lastAt, a.uid), (b.lastAt, b.uid)))
@@ -301,14 +301,14 @@ proc containerStats*(fetch: Fetch, cfg: PromConfig, windowSeconds, scrapeSeconds
     if k in cpuPeak: s.cpuPeak = cpuPeak[k]
     if k in memPeak:
       s.hasMem = true
-      s.memPeak = int64(memPeak[k])
+      s.memPeak = clampInt64(memPeak[k])
     if k in throttle:
       s.hasThrottle = true
       s.throttleRatio = throttle[k]
     if k in psi:
       s.hasPsi = true
       s.psiCpuWaiting = psi[k]
-    let up = int(uptime.getOrDefault(k, 0.0))
+    let up = clampInt(uptime.getOrDefault(k, 0.0))
     s.historySeconds = min(max(up, 0), windowSeconds)
     let span = if s.historySeconds > 0: s.historySeconds else: windowSeconds
     let expected = float(span) / float(scrapeSeconds)
