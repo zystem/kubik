@@ -20,6 +20,7 @@ detection and the runtime checks of Nim stay on.
 """
 
 import argparse
+import os
 import importlib.util
 import shutil
 import subprocess
@@ -32,7 +33,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 OUT = BUILD / "fuzz"
-SANITIZERS = "address,undefined"
+# ClusterFuzzLite sets SANITIZER (address or undefined) and its build check refuses an
+# address build that also has UBSan, so there the build has just that one; by hand: both.
+SANITIZERS = os.environ.get("SANITIZER") or "address,undefined"
+if SANITIZERS not in ("address", "undefined", "address,undefined"):
+    raise SystemExit(f"fuzz: SANITIZER={SANITIZERS!r} is not address or undefined")
 RSS_LIMIT_MB = 2048
 INPUT_TIMEOUT = 10          # seconds for one input
 DEPS = ["yyjson"]     # what the targets import besides src/ (the JSON reader)

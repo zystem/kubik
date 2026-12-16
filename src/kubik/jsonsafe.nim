@@ -20,6 +20,16 @@ const
 proc kindOf*(n: JsonNode): JsonNodeKind =
   if n.isNil: JNull else: n.kind
 
+proc at*(n: JsonNode, keys: varargs[string]): JsonNode =
+  ## Like std `n{k1, k2}`: `nil` when a key is missing or a step is not an object.
+  ## The std one leaks the node under ORC when it returns early (`result = n; return nil`).
+  var cur = n
+  for k in keys:
+    if cur.isNil or cur.kind != JObject: return nil
+    if not cur.hasKey(k): return nil
+    cur = cur[k]
+  cur
+
 iterator elemsOf*(n: JsonNode): JsonNode =
   ## The elements of an array; nothing for `nil` or anything that is not an array.
   if not n.isNil and n.kind == JArray:

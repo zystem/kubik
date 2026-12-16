@@ -42,17 +42,17 @@ proc newMetricsApiSource*(fetch: Fetch, name = "metrics.k8s.io"): Usage =
     if kindOf(j{"items"}) != JArray:
       raise newException(SourceError, "the metrics API answer has no items")
     for item in j["items"]:
-      var u = PodUsage(id: PodRef(ns: item{"metadata", "namespace"}.getStr,
-                                  pod: item{"metadata", "name"}.getStr))
+      var u = PodUsage(id: PodRef(ns: at(item, "metadata", "namespace").getStr,
+                                  pod: at(item, "metadata", "name").getStr))
       var cpuSeen, memSeen, cpuMissing, memMissing = 0
       for c in elemsOf(item{"containers"}):
-        if c{"usage", "cpu"}.isNil: inc cpuMissing
+        if at(c, "usage", "cpu").isNil: inc cpuMissing
         else:
-          u.cpu += quantity(c{"usage", "cpu"}.getStr)
+          u.cpu += quantity(at(c, "usage", "cpu").getStr)
           inc cpuSeen
-        if c{"usage", "memory"}.isNil: inc memMissing
+        if at(c, "usage", "memory").isNil: inc memMissing
         else:
-          u.mem += quantity(c{"usage", "memory"}.getStr)
+          u.mem += quantity(at(c, "usage", "memory").getStr)
           inc memSeen
       # a number only when every container gave it; a pod with no containers listed has none
       u.hasCpu = cpuSeen > 0 and cpuMissing == 0

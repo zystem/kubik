@@ -40,3 +40,11 @@ suite "jsonsafe":
     for e in elemsOf(n): inc c
     for e in elemsOf(parseJson("{}")): inc c
     check c == 0
+
+  test "at walks a path and gives nil when a step is not an object":
+    let j = parseJson("""{"a": {"b": "x"}, "n": 5}""")
+    check at(j, "a", "b").getStr == "x"
+    check at(j, "a", "z").isNil
+    check at(j, "n", "b").isNil
+    check at(nil, "a").isNil
+    check at(j).getStr == ""

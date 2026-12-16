@@ -71,7 +71,7 @@ proc whoAmI*(send: Send): string =
     let r = send(HttpPost, "/apis/authentication.k8s.io/v1/selfsubjectreviews",
                  $(%*{"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"}))
     if r.code in [200, 201]:
-      let name = parseJsonText(r.body){"status", "userInfo", "username"}.getStr
+      let name = at(parseJsonText(r.body), "status", "userInfo", "username").getStr
       if name.len > 0: return name
   except CatchableError: discard
   "unknown"

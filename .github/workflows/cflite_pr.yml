@@ -1,7 +1,7 @@
 # ClusterFuzzLite on every pull request: the corpus in fuzz/corpus/ and the saved
 # crashes are replayed and the targets in fuzz/ are fuzzed for 5 minutes with
-# AddressSanitizer and UndefinedBehaviorSanitizer (both are in the build, see
-# tools/fuzz.py). A crash fails the job. Not skipped for any change.
+# AddressSanitizer and, in a second job, UndefinedBehaviorSanitizer (a build of
+# ClusterFuzzLite has one of them, see tools/fuzz.py). A crash fails the job. Not skipped for any change.
 name: clusterfuzzlite-pr
 
 on:
@@ -16,6 +16,10 @@ concurrency:
 
 jobs:
   fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -24,11 +28,11 @@ jobs:
         uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
           language: c
-          sanitizer: address
+          sanitizer: ${{ matrix.sanitizer }}
       - name: Fuzz
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
           fuzz-seconds: 300
           mode: code-change
-          sanitizer: address
+          sanitizer: ${{ matrix.sanitizer }}
           output-sarif: false
