@@ -1,0 +1,48 @@
+# Fuzzing
+
+Kind: how-to and reference. Written 2026-12-16. Targets: [fuzz/](../fuzz/), build and run: [tools/fuzz.py](../tools/fuzz.py), ClusterFuzzLite: [.clusterfuzzlite/](../.clusterfuzzlite/).
+
+Kubik reads bytes it does not control: the answers of the API server, of metrics.k8s.io, of a Prometheus-compatible server, of ringstore, and the document of an OOM floor in a ConfigMap (anybody who may write the ConfigMap can put anything there). Each of these parsers has a fuzz target.
+
+## The targets
+
+| Target | Entry point it calls | What it checks besides "no crash" |
+|---|---|---|
+| `f_floor` | `floorstore.decode`, `encode` | a document that decodes encodes to text that decodes again to the same text |
+| `f_topology` | `topology.readTopology` (nodes, pods, ReplicaSets, HPAs, PodDisruptionBudgets) | a list that names a next page ends |
+| `f_ringprom` | `ringprom`: signals, numbers of now, stats of containers, terminations (both flavours) | |
+| `f_metrics` | `metricsk8s.quantity`, `newMetricsApiSource` | |
+| `f_ringtext` | `ringstore.parseKeys`, `parseRange`, `cpuRate`, `ringevents.parseEvents` | no NaN in a range; events oldest first |
+
+A target catches the exceptions its parser documents (`FloorError`, `SourceError`). Any other exception, a `Defect`, a leak, an undefined behaviour of C (UBSan halts), a hang over 10 s or memory over 2 GiB is a crash. Targets without a check of their own (`f_ringprom`, `f_metrics`) are the weak form: they find crashes only.
+
+## Run it
+
+```bash
+python3 -I tools/fuzz.py --seconds 60
+```
+
+It builds each target with clang (`-fsanitize=fuzzer,address,undefined`, runtime checks of Nim on, no leak check off), replays `fuzz/corpus/<target>/` and fuzzes for the seconds given. It writes `build/fuzz.xml` (JUnit, one case for each target), the log of each target in `build/fuzz/<target>.log`, crashes in `build/fuzz/crashes/<target>/` and what is new in `build/fuzz/new/<target>/`. Exit status 1 when a target crashed. `--targets f_floor,f_topology` picks some; `--build-only --out DIR` builds for ClusterFuzzLite.
+
+A finding is mended in the code and its input is added to `fuzz/corpus/<target>/` (a regression input; the short run replays it).
+
+## ClusterFuzzLite
+
+[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all once a week. The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 checked against its SHA-256. `build.sh` is one line that calls `tools/fuzz.py`.
+
+## Found so far (2026-12-16)
+
+| Where | Fault | Fix |
+|---|---|---|
+| `floorstore.decode` | a key copy leaked when a container of the document was bad (Nim 2.4.0 leaks the key of `t[key] = f()` when `f()` raises) | the value is made first |
+| `topology.field` | every document read by `readTopology` leaked (`result = n` then `return newJNull()` in Nim 2.4.0 with ORC): five lists on each refresh | a local variable |
+| `topology.pages` | a server that always names a next page ran for ever | at most 1000 pages, then `SourceError` |
+| every parser of JSON or of a number | Nim's own `parseJson` reads a number with `parseFloat`, which overflows a signed integer on 19 or more digits (undefined behaviour in C; UBSan halts on it) | `jsonsafe.parseJsonText` reads with yyjson, `parseDecimal` uses the C library's `strtod`; a number that is not finite is refused. No suppression: the list of what UBSan ignores is empty |
+| `ringprom`, `metricsk8s` | a missing `data.result`, `value` or `containers` was read through a null pointer | `jsonsafe.kindOf`, `elemsOf` |
+
+## Not done, not run
+
+- Run 2026-12-16 on this machine: all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. A long run was **not done**.
+- The workflows of ClusterFuzzLite were **not run on GitHub**; the image and `build.sh` were built and run locally with the `compile` command of the base builder (address sanitizer).
+- No storage repository for the corpus of the long run; no OSS-Fuzz.
+- Not fuzzed: command-line arguments, kubeconfig (read by kubeclient: its own project), the TLS and HTTP layer (kubeclient, BearSSL), the yyjson wrapper.

@@ -1,0 +1,1 @@
+{"kind":"PodMetricsList","items":[{"metadata":{"name":"web-abc-1","namespace":"app"},"containers":[{"name":"c","usage":{"cpu":"123456n","memory":"1024Ki"}}]}]}

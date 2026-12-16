@@ -12,7 +12,7 @@
 ##  * a create that finds the object already there is a conflict too.
 
 import std/[json, httpcore, strutils, tables, uri]
-import ./[usage, floorstore]
+import ./[usage, floorstore, jsonsafe]
 
 const
   MaxTries* = 5
@@ -67,7 +67,7 @@ proc base(st: FloorStore): string = "/api/v1/namespaces/" & st.namespace & "/con
 proc message(body: string): string =
   ## The `message` of a Status, or the start of whatever came back.
   try:
-    let j = parseJson(body)
+    let j = parseJsonText(body)
     if j.kind == JObject and j.hasKey("message") and j["message"].kind == JString:
       return j["message"].getStr
   except CatchableError:
@@ -108,7 +108,7 @@ proc load*(st: FloorStore, w: WorkloadRef): Loaded =
   case r.code
   of 200:
     var j: JsonNode
-    try: j = parseJson(r.body)
+    try: j = parseJsonText(r.body)
     except CatchableError: return Loaded(state: lsUnreadable, detail: "the answer is not JSON")
     result = parseItem(j)
     if result.state == lsOk and result.doc.workload != w:
@@ -134,7 +134,7 @@ proc listAll*(st: FloorStore): ListResult =
       result.error = "listing: HTTP " & $r.code & ": " & message(r.body)
       return
     var j: JsonNode
-    try: j = parseJson(r.body)
+    try: j = parseJsonText(r.body)
     except CatchableError:
       result.error = "listing: the answer is not JSON"
       return
@@ -184,7 +184,7 @@ proc save*(st: FloorStore, w: WorkloadRef, doc: FloorDoc, rv: string): SaveResul
   case r.code
   of 200, 201:
     var newRv = ""
-    try: newRv = resourceVersionOf(parseJson(r.body))
+    try: newRv = resourceVersionOf(parseJsonText(r.body))
     except CatchableError: discard
     SaveResult(outcome: soOk, resourceVersion: newRv)
   of 409:

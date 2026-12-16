@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"namespace":"app","pod":"web-abc-1","container":"c"},"value":[1700000000,"1.5"]}]}}

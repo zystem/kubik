@@ -1,0 +1,1 @@
+{"items":[{"metadata":{"name":"n1","labels":{"kubernetes.io/hostname":"n1"}},"spec":{"taints":[{"key":"k","value":"v","effect":"NoSchedule"}],"unschedulable":false},"status":{"allocatable":{"cpu":"4","memory":"16Gi","pods":"110"},"conditions":[{"type":"Ready","status":"True"}]}}],"metadata":{"continue":"tok"}}

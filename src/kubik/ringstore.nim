@@ -7,7 +7,7 @@
 ## answers from ringstore too).
 
 import std/[algorithm, strutils, uri]
-import ./usage
+import ./[usage, jsonsafe]
 
 const Group* = "/apis/ringstore.zystem.io/v1alpha1"
 
@@ -25,9 +25,9 @@ proc parseRange*(body: string): seq[Point] =
   for line in body.splitLines:
     let f = line.splitWhitespace
     if f.len != 2: continue
-    try:
-      let v = parseFloat(f[1])
-      if v == v: result.add (t: parseBiggestInt(f[0]).int64, v: v)
+    var v: float
+    if parseDecimal(f[1], v) != f[1].len: continue
+    try: result.add (t: parseBiggestInt(f[0]).int64, v: v)
     except ValueError: discard
 
 proc cpuRate*(counter: seq[Point]): seq[Point] =

@@ -15,8 +15,8 @@
 ## Several replicas of ringstore expose the same series, so every query takes
 ## `max by (...)` over them, never `sum`.
 
-import std/[algorithm, json, parseutils, strutils, tables, uri]
-import ./[usage, terminations]
+import std/[algorithm, json, strutils, tables, uri]
+import ./[usage, terminations, jsonsafe]
 export terminations
 
 type
@@ -83,7 +83,7 @@ proc get(fetch: Fetch, cfg: PromConfig, apiPath, query, extra: string): JsonNode
   if r.code != 200:
     raise sourceFail("HTTP " & $r.code & " for " & apiPath & ": " & r.body[0 ..< min(r.body.len, 200)])
   try:
-    result = parseJson(r.body)
+    result = parseJsonText(r.body)
   except JsonParsingError, ValueError:
     raise sourceFail("the answer of " & apiPath & " is not JSON: " & r.body[0 ..< min(r.body.len, 80)])
   if result{"status"}.getStr != "success":
@@ -92,12 +92,12 @@ proc get(fetch: Fetch, cfg: PromConfig, apiPath, query, extra: string): JsonNode
 proc number(n: JsonNode, v: var float): bool =
   ## "12.5" -> 12.5; "NaN" and "+Inf" are not values
   if n.kind != JString: return false
-  if parseFloat(n.getStr, v) != n.getStr.len: return false
+  if parseDecimal(n.getStr, v) != n.getStr.len: return false
   v == v and abs(v) < 1e300
 
 proc results(j: JsonNode, kind: string): JsonNode =
   let d = j{"data"}
-  if d.isNil or d{"resultType"}.getStr != kind or d{"result"}.kind != JArray:
+  if d.isNil or d{"resultType"}.getStr != kind or kindOf(d{"result"}) != JArray:
     raise sourceFail("unexpected shape of the answer: wanted " & kind)
   d["result"]
 
@@ -111,7 +111,7 @@ iterator instant(fetch: Fetch, cfg: PromConfig, expr: string): tuple[labels: Jso
   for item in results(j, "vector"):
     var v: float
     let val = item{"value"}
-    if val.kind == JArray and val.len == 2 and number(val[1], v):
+    if kindOf(val) == JArray and val.len == 2 and number(val[1], v):
       yield (item{"metric"}, v)
 
 # ---- signals ----
@@ -181,9 +181,9 @@ proc newRingPromSource*(fetch: Fetch, cfg: PromConfig): Usage =
         let r = refOf(item{"metric"})
         if r notin wanted: continue         # the same name in another namespace
         var s = Series(id: r)
-        for pt in item{"values"}:
+        for pt in elemsOf(item{"values"}):
           var v: float
-          if pt.kind == JArray and pt.len == 2 and number(pt[1], v):
+          if kindOf(pt) == JArray and pt.len == 2 and number(pt[1], v):
             s.points.add (t: pt[0].getBiggestInt, v: v)
         if s.points.len > 0: result.add s
     result.sort(proc (a, b: Series): int =
@@ -251,7 +251,8 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
       var t = byKey.getOrDefault(key)
       if idx == 0:
         var code = 0
-        discard parseInt(l{"exit_code"}.getStr, code)
+        try: code = parseInt(l{"exit_code"}.getStr)
+        except ValueError: discard
         t = Termination(ns: ns, pod: pod, container: l{"container"}.getStr,
                         reason: l{"reason"}.getStr, uid: l{"uid"}.getStr,
                         qos: l{"qos"}.getStr, node: l{"node"}.getStr, exitCode: code,
