@@ -14,7 +14,8 @@ The kind of each page (Diátaxis): tutorial, how-to, reference, explanation.
 | [research-recommendations.md](research-recommendations.md), [recommendation-data-audit.md](recommendation-data-audit.md) | explanation | working notes and an audit |
 | [roadmap.md](roadmap.md) | explanation | the next twelve months |
 | [fuzzing.md](fuzzing.md) | how-to and reference | the fuzz targets |
+| [releasing.md](releasing.md) | how-to and reference | verify a release, how one is made |
 | [scorecard.md](scorecard.md) | explanation and record | the OpenSSF Scorecard |
 
 Project files in the root: [README](../README.md), [CONTRIBUTING](../CONTRIBUTING.md), [GOVERNANCE](../GOVERNANCE.md),
-[CODE_OF_CONDUCT](../CODE_OF_CONDUCT.md), [SECURITY](../SECURITY.md).
+[CODE_OF_CONDUCT](../CODE_OF_CONDUCT.md), [SECURITY](../SECURITY.md), [CHANGELOG](../CHANGELOG.md).

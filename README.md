@@ -3,7 +3,7 @@
 A terminal view of a Kubernetes cluster: every node is a block, every pod a strip whose length is its CPU or memory. It
 also suggests requests and limits from the history of use, and lists pods that the descheduler could move.
 
-Status (2026-12-17): version 0.0.1, **no release yet**, built from source. It reads the cluster; the only writes are
+Status (2026-12-17): version 0.1.0, the first release is the Linux amd64 archive on the [releases page](https://github.com/zystem/kubik/releases) (see [docs/releasing.md](docs/releasing.md) to verify it). It reads the cluster; the only writes are
 two things you switch on yourself (see [When not to use it](#when-to-use-it-and-when-not)).
 
 ## When to use it, and when not
@@ -57,7 +57,7 @@ Next: [Connecting to a cluster](docs/connecting.md).
 |---|---|---|
 | `python3 tools/ci.py` | development: installs a pinned Nim, fetches the pinned packages, builds and runs all tests | run on every pull request |
 | `nimble build` from a clone | a build for yourself | not run for this README |
-| a release archive or an image | users | **none yet** |
+| a release archive (Linux amd64) | users | built and signed by the release workflow; how to verify it: [docs/releasing.md](docs/releasing.md); there is no image |
 
 ## Words
 
@@ -74,6 +74,7 @@ Next: [Connecting to a cluster](docs/connecting.md).
 | know what to expect of its security | [docs/security.md](docs/security.md), [SECURITY.md](SECURITY.md) |
 | contribute | [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 | see what is planned | [docs/roadmap.md](docs/roadmap.md) |
+| verify and understand a release | [docs/releasing.md](docs/releasing.md), [CHANGELOG.md](CHANGELOG.md) |
 | see how the code is checked | [docs/fuzzing.md](docs/fuzzing.md), [docs/scorecard.md](docs/scorecard.md) |
 | all pages, by kind | [docs/README.md](docs/README.md) |
 

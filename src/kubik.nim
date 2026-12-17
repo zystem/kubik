@@ -30,7 +30,8 @@ import kubik/[usage, fetch, evict, floorlower, floorclient, floorstore, recommen
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
-  Version = "0.0.1"
+  Version = "0.1.0"
+  Commit {.strdefine.} = "unknown"   ## the commit of a release build: -d:Commit=<sha>; "unknown" for any other build
 
 var
   origTermios: Termios
@@ -92,7 +93,7 @@ proc parseArgs(args: seq[string]): Options =
       if n < 1: quit "kubik: " & name & " must be at least 1", 2
       if name == "--window": result.windowDays = n else: result.scrapeSeconds = n
     elif a == "--help" or a == "-h": quit usageText(), 0
-    elif a == "--version": quit "kubik " & Version, 0
+    elif a == "--version": quit "kubik " & Version & " (commit " & Commit & ")", 0
     elif a.startsWith("--api="): result.api = a[6 .. ^1]
     elif a.startsWith("--token-file="): result.tokenFile = a[13 .. ^1]
     elif a.startsWith("--ca-file="): result.caFile = a[10 .. ^1]
