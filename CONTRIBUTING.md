@@ -1,0 +1,46 @@
+# Contributing
+
+Written 2026-12-17. One person maintains kubik today; changes from anyone are welcome through GitHub.
+
+## How to propose a change
+
+1. Open an issue for anything bigger than a typo, so that the idea can be talked over first.
+2. Make a branch from an up-to-date `main`, change the code, **add or change a test for the change** (a new function,
+   setting, flag or message needs a test and its line in the page of `docs/` in the same pull request).
+3. Run the checks (below), open a pull request. Required checks for `main`: `test`, `fuzz`, `fuzz (address)`,
+   `fuzz (undefined)`. A pull request that fails one is not merged.
+
+## Build and test
+
+You need Python 3 and a C compiler; `tools/ci.py` downloads a pinned Nim, checks its SHA-256, fetches the pinned
+packages and runs every test program:
+
+```bash
+python3 -I tools/ci.py
+```
+
+It ends with a line such as `ci: 19 of 19 programs passed` (run on 2026-12-17) and leaves a JUnit XML file for each test
+program in `build/test-results/`. With your own Nim (2.2 or newer): `nimble test`.
+
+Fuzz targets, one minute each: `python3 -I tools/fuzz.py --seconds 60` (needs clang, see [docs/fuzzing.md](docs/fuzzing.md)).
+
+## What a change must meet
+
+- **Tests**: as major functionality is added, tests of it are added to the suite in `tests/`. A fault found by a fuzz
+  target gets a regression test or a corpus seed in `fuzz/corpus/`.
+- **Warnings are errors**: the build fails on the warnings listed in `STRICT_WARNINGS` in `tools/ci.py`.
+- **Style**: the Nim standard style (NEP-1: two spaces, `camelCase` procedures, `PascalCase` types). It is not enforced
+  by a tool yet.
+- **Test results are XML** (JUnit), never read from console text. A check is never switched off to get green: a failing
+  check is mended.
+- **Scripts**: simple ones in `ysh`, bigger ones in Python or Nim; no `shell=True`, no `sh -c`.
+- **No secret** in the repository, in a log or in an argument.
+- **Documentation**: English, short sentences; say what was run and when; never leave a claim the code does not do.
+
+## Legal
+
+By sending a change you say you may license it under the MIT licence of the project. There is no DCO sign-off yet.
+
+## Security problems
+
+Do not open an issue: see [SECURITY.md](SECURITY.md).
