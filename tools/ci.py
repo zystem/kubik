@@ -49,7 +49,7 @@ BUILD = ROOT / "build"
 # What the program itself needs (the same as `requires` of kubik.nimble and of kubeclient;
 # commits, not tags). (name, repository, commit, folder of the sources inside it)
 DEPS = [
-    ("kubeclient", "https://github.com/zystem/nim-kubeclient", "789699c6facc33e9478602bb07fa660726e3fd83", "src"),   # 0.4.0 (kubeconfig)
+    ("kubeclient", "https://github.com/zystem/nim-kubeclient", "1aa9079a7d4cfae09dfa9d01f57bac89f890fd48", "src"),   # 0.5.1
     ("bearssl_tls", "https://github.com/zystem/nim-bearssl-tls", "411348fc98657ac273338b5606151228d5ab35ec", "src"),
     ("bearssl", "https://github.com/zystem/nim-bearssl", "ce8ff94f2482322ea9ca684f1d456af994ea67bb", ""),
     ("yyjson", "https://github.com/zystem/nim-yyjson", "568ac42ca4cf59fa3ce60454699a535c2837ae4b", "src"),                # v1.0.0
