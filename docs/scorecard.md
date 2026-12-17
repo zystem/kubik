@@ -20,4 +20,24 @@ least permissions it needs.
 | Contributors, Maintained | 0 | by definition: one organisation, and the repository is younger than 90 days |
 | Packaging, Signed-Releases | n/a | there is no release yet; provenance is added with the first one |
 
-Not run: the first run of the workflow on GitHub; the score after the fixes above.
+## Second read, 2026-12-17 (Scorecard v5 by hand, after PR 18, 19 and 20 were merged): 6.7
+
+scorecard.dev, published by the workflow: 7 (2026-12-16 23:49 UTC). The workflow ran three times, all `success`.
+
+| Check | First read | Second read |
+|---|---|---|
+| Dependency-Update-Tool | 0 | **10** |
+| Security-Policy | 0 | **10** |
+| Binary-Artifacts, Dangerous-Workflow, Fuzzing, License, Pinned-Dependencies, Token-Permissions, Vulnerabilities | 10 | 10 |
+| CI-Tests | 9 | 9 (19 of 20 merged PRs) |
+| Branch-Protection | 3 | 3 |
+| Code-Review | 0 | 0 (0 of 25 changesets) |
+| SAST, CII-Best-Practices, Contributors, Maintained | 0 | 0 |
+| Packaging, Signed-Releases | n/a | n/a (no release) |
+
+Changed after the first read, outside the score: the checks `fuzz`, `fuzz (address)` and `fuzz (undefined)` are
+required for `main` next to `test` (2026-12-16). A rename of one of those jobs needs the same change in the branch
+rules, or a pull request waits for ever.
+
+Not run: the score after a release exists (Packaging, Signed-Releases); any change of the branch rules for
+administrators, up-to-date branches or required pull requests.
