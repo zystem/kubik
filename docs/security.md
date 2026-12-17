@@ -31,5 +31,5 @@ were fixed.
 - A hostile or broken API server can make kubik show wrong numbers; it is a viewer, not a check of the server.
 - **Not checked:** how kubik treats control characters in names that the cluster sends (they are printed to your terminal).
 - No memory-safety hardening flags are set in a normal build; the sanitizers run in the fuzz builds only.
-- No release is signed yet, because there is no release.
+- A release has a signed provenance (SLSA Build L2, not L3), see [releasing.md](releasing.md). The program is built dynamically against glibc; no hardening flags beyond the compiler's defaults.
 - A hint or a recommendation is advice. Check it before you act on it.

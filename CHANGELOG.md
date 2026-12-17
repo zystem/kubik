@@ -1,0 +1,21 @@
+# Changelog
+
+Versions follow `X.Y.Z`; before 1.0.0 anything may change between minor versions. The release notes of a
+version are its section below.
+
+## 0.1.0 - 2026-12-17
+
+The first release. Linux amd64 only; built from the tag by `.github/workflows/release.yml`.
+
+- A terminal view of a cluster: a block for each node, a strip for each pod, with CPU or memory as the length;
+  `--plain` prints one frame as text.
+- Connection with a token, a client certificate, a kubeconfig (`--kubeconfig`, `--context`), or the ServiceAccount of a
+  Pod; TLS 1.2/1.3 with BearSSL, certificates always checked.
+- Hints for the descheduler, and `--evict` (one pod, after a key).
+- Recommendations of requests and limits from the history in Prometheus, VictoriaMetrics or ringstore, with the reasons.
+- OOM floors kept in ConfigMaps (`--save-floors`).
+- Every parser of data from the cluster is fuzzed under AddressSanitizer and UndefinedBehaviorSanitizer on every pull
+  request; faults found that way are fixed (see `docs/fuzzing.md`).
+- **Not run on a real cluster:** `--evict` and the writing of floors (`docs/security.md`).
+- Files: `kubik-0.1.0-linux-amd64.tar.gz`, its provenance (`.intoto.jsonl`) and `SHA256SUMS`; how to verify them is in
+  `docs/releasing.md`.
