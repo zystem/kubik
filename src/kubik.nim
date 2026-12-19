@@ -30,7 +30,7 @@ import kubik/[usage, fetch, evict, floorlower, floorclient, floorstore, recommen
 
 const
   restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
-  Version = "0.1.0"
+  Version = "0.1.1"
   Commit {.strdefine.} = "unknown"   ## the commit of a release build: -d:Commit=<sha>; "unknown" for any other build
 
 var

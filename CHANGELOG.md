@@ -3,6 +3,15 @@
 Versions follow `X.Y.Z`; before 1.0.0 anything may change between minor versions. The release notes of a
 version are its section below.
 
+## 0.1.1 - 2026-12-19
+
+The first release whose file can be rebuilt by anyone. No change in the program.
+
+- The build installs the pinned Nim into a fixed directory (`/tmp/kubik-release-nim`), because the C code Nim writes
+  depends on where Nim is installed. 0.1.0 was built with Nim in another directory and cannot be rebuilt byte for
+  byte; its provenance is still valid (see `docs/releasing.md`).
+- Files: `kubik-0.1.1-linux-amd64.tar.gz`, its provenance (`.intoto.jsonl`) and `SHA256SUMS`.
+
 ## 0.1.0 - 2026-12-17
 
 The first release. Linux amd64 only; built from the tag by `.github/workflows/release.yml`.
