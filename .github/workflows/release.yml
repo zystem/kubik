@@ -26,7 +26,6 @@ jobs:
       attestations: write    # store the provenance
     env:
       TAG: ${{ github.ref_name }}
-      DIST: ${{ runner.temp }}/dist
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +40,7 @@ jobs:
         run: python3 -I tools/release.py same --install-nim "$RUNNER_TEMP/nim"
 
       - name: Build the release files
-        run: python3 -I tools/release.py build --out "$DIST" --install-nim "$RUNNER_TEMP/nim"
+        run: python3 -I tools/release.py build --out "$RUNNER_TEMP/dist" --install-nim "$RUNNER_TEMP/nim"
 
       - name: Provenance of the archive
         id: attest
@@ -53,7 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: python3 -I tools/release.py finish --dist "$DIST" --bundle "${BUNDLE:?no bundle from the attestation}" --repo "$GITHUB_REPOSITORY" --notes "$RUNNER_TEMP/notes.md"
+        run: python3 -I tools/release.py finish --dist "$RUNNER_TEMP/dist" --bundle "${BUNDLE:?no bundle from the attestation}" --repo "$GITHUB_REPOSITORY" --notes "$RUNNER_TEMP/notes.md"
 
       - name: Publish
         env:
@@ -61,4 +60,4 @@ jobs:
         run: |
           set -eu
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md" "$DIST"/kubik-*.tar.gz "$DIST"/kubik-*.tar.gz.intoto.jsonl "$DIST"/SHA256SUMS
+            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/dist"/kubik-*.tar.gz "$RUNNER_TEMP/dist"/kubik-*.tar.gz.intoto.jsonl "$RUNNER_TEMP/dist"/SHA256SUMS
