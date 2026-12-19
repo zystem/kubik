@@ -24,6 +24,12 @@ tar -xzf kubik-0.1.0-linux-amd64.tar.gz
 kubik-0.1.0-linux-amd64/kubik --version
 ```
 
+Run on 2026-12-19 for 0.1.0 (downloaded from the release): `gh attestation verify` exited 0 (it printed nothing when its
+output was not a terminal; with `--format json` the signer is
+`https://github.com/zystem/kubik/.github/workflows/release.yml@refs/tags/v0.1.0`, the commit
+`c0f1a303469177dc47b6bcbb946547a598ba0324`, a GitHub-hosted runner); `sha256sum --check` printed `OK` for the archive;
+`kubik --version` printed `kubik 0.1.0 (commit c0f1a303469177dc47b6bcbb946547a598ba0324)`.
+
 `kubik --version` prints `kubik 0.1.0 (commit <40 hex digits>)`; the commit is the one of the tag. A build that did not
 come from a release says `commit unknown`.
 
@@ -46,14 +52,22 @@ to be L3: the build runs in the repository's own workflow, not in a reusable wor
 
 ## Is the build repeatable?
 
-Yes, on the same compilers: the same commit built twice by `tools/release.py same` gives the same program and the same
-archive (run 2026-12-17 on Ubuntu 24.04 with Nim 2.4.0 and gcc 13.3.0). Two things are part of the input:
+From the next release on, yes on the same gcc: `tools/release.py same` builds the commit twice from nothing and both
+builds must give the same SHA-256 (run 2026-12-19 on Ubuntu 24.04 with gcc 13.3.0: the same program and the same archive).
+Three things are part of the input:
 
-- **The directory.** The C code that Nim writes carries values that depend on the path of the sources, so the same source
+- **The directory of the sources.** The C code that Nim writes carries values that depend on the path, so the same source
   built in two directories gave two different programs (found 2026-12-17). The release is built from `git archive` of
   the commit in a fixed directory, `/tmp/kubik-release`, wherever the clone is.
-- **The compilers.** The pinned Nim (`tools/ci.py`) and the gcc of the machine. The release notes name the gcc.
+- **The directory of Nim.** The same holds for the path where Nim is installed (found 2026-12-19). `tools/release.py` always
+  installs the Nim pinned in `tools/ci.py` (SHA-256 checked) in `/tmp/kubik-release-nim` and never uses the `nim` of `PATH`.
+- **gcc.** The one of the machine; the release notes name the one the workflow ran with.
 
-To repeat a build: `python3 -I tools/release.py build --out DIR --commit <sha> --install-nim <dir>`, then compare the
-SHA-256 in `DIR/SHA256SUMS` with the release's.
-Not run: a repeat on another machine than the one that built the release.
+To repeat a build: `python3 -I tools/release.py build --out DIR --commit <tag>`, then compare the SHA-256 in
+`DIR/SHA256SUMS` with the release's.
+
+**Version 0.1.0 cannot be repeated this way.** It was built before the Nim directory was fixed (the workflow installed Nim
+in the runner's temporary folder), and a build of the same commit on the maintainer's machine gave a different program
+(checked 2026-12-19: the archive of the release has SHA-256 `4f96a73f…`, the local rebuild `f157cba4…`; 338 bytes of the
+program differ, in the places where the paths of the build show). Its provenance is valid: it says which workflow and
+commit built it. A repeatable release is the next one. Not run: a repeat of the next release on another machine.

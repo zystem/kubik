@@ -6,10 +6,10 @@
       of the tag equals `version` in kubik.nimble and `Version` in src/kubik.nim,
       CHANGELOG.md has a section "## X.Y.Z - <date>" with text, and the tag is on the
       branch. Writes that section to FILE (the release notes).
-  build --out DIR [--commit SHA] [--install-nim DIR]
+  build --out DIR [--commit SHA]
       Builds kubik from the commit (default HEAD) in a fixed directory, packs it into
       DIR/kubik-X.Y.Z-linux-amd64.tar.gz and writes DIR/SHA256SUMS.
-  same [--commit SHA] [--install-nim DIR]
+  same [--commit SHA]
       Builds twice, from nothing each time, and fails unless both give the same
       SHA-256 for the program and for the archive.
 
@@ -18,11 +18,12 @@
       SHA256SUMS with hashlib, runs `gh attestation verify` on the archive, and appends the
       list of tools and the way to verify to the notes FILE.
 
-Why a fixed directory: the C code that Nim writes carries values that depend on the
-path of the sources, so the same source in two directories gives two programs. The
-build is done in WORK (below) from `git archive` of the commit, so a clone anywhere
-gives the same file. The compiler (Nim and gcc) is part of the input too: the
-workflow says which ones it ran with.
+Why fixed directories: the C code that Nim writes carries values that depend on the
+path of the sources and on the path where Nim itself is installed, so the same source
+gives different programs when either path changes (found 2026-12-17 and 2026-12-19).
+The build is done in WORK from `git archive` of the commit, with the pinned Nim that
+this script installs in NIM_DIR (the nim of PATH is never used), so a clone anywhere
+gives the same file. gcc is part of the input too: the workflow says which one it ran with.
 
 Exit code 0 on success, 1 on a failed check or command. Needs git; python3 otherwise.
 """
@@ -40,6 +41,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path("/tmp/kubik-release")        # fixed: see the docstring
+NIM_DIR = Path("/tmp/kubik-release-nim")  # the pinned Nim of tools/ci.py is installed here, always
 TAG = re.compile(r"^v(\d+\.\d+\.\d+)$")
 TARGET = "linux-amd64"
 
@@ -140,9 +142,10 @@ def make_archive(dest, name, files, mtime):
             gz.write(buf.getvalue())
 
 
-def build_once(commit, nim, out):
+def build_once(commit, out):
     """Build the commit in WORK from nothing; give (program, archive, version)."""
     ci = load_ci()
+    nim = str(ci.install_nim(NIM_DIR))   # downloaded, SHA-256 checked, never the nim of PATH
     if WORK.exists():
         shutil.rmtree(WORK)
     src = WORK / "src"
@@ -226,15 +229,10 @@ def resolve(commit):
     return r.stdout.strip()
 
 
-def nim_for(ci, install):
-    return str(ci.install_nim(Path(install).resolve())) if install else "nim"
-
-
 def cmd_build(a):
     commit = resolve(a.commit)
-    nim = nim_for(load_ci(), a.install_nim)
     out = Path(a.out).resolve()
-    program, archive, _ = build_once(commit, nim, out)
+    program, archive, _ = build_once(commit, out)
     (out / "SHA256SUMS").write_text(f"{sha256(archive)}  {archive.name}\n")
     print(f"release: commit {commit}\nrelease: program {sha256(program)}\nrelease: {sha256(archive)}  {archive.name}")
     return 0
@@ -242,11 +240,10 @@ def cmd_build(a):
 
 def cmd_same(a):
     commit = resolve(a.commit)
-    nim = nim_for(load_ci(), a.install_nim)
     seen = []
     scratch = WORK.parent / "kubik-release-same"
     for n in (1, 2):
-        program, archive, _ = build_once(commit, nim, scratch / str(n))
+        program, archive, _ = build_once(commit, scratch / str(n))
         seen.append((sha256(program), sha256(archive)))
         print(f"release: build {n}: program {seen[-1][0]}, archive {seen[-1][1]}")
     shutil.rmtree(scratch, ignore_errors=True)
@@ -268,7 +265,6 @@ def main(argv=None):
     s = sub.add_parser("same")
     for p in (b, s):
         p.add_argument("--commit", default="HEAD")
-        p.add_argument("--install-nim")
     f = sub.add_parser("finish")
     f.add_argument("--dist", required=True)
     f.add_argument("--bundle", required=True)
