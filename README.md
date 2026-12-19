@@ -3,7 +3,7 @@
 A terminal view of a Kubernetes cluster: every node is a block, every pod a strip whose length is its CPU or memory. It
 also suggests requests and limits from the history of use, and lists pods that the descheduler could move.
 
-Status (2026-12-17): version 0.1.0, the first release is the Linux amd64 archive on the [releases page](https://github.com/zystem/kubik/releases) (see [docs/releasing.md](docs/releasing.md) to verify it). It reads the cluster; the only writes are
+Status (2026-12-19): version 0.1.1, the latest release is the Linux amd64 archive on the [releases page](https://github.com/zystem/kubik/releases) (see [docs/releasing.md](docs/releasing.md) to verify it). It reads the cluster; the only writes are
 two things you switch on yourself (see [When not to use it](#when-to-use-it-and-when-not)).
 
 ## When to use it, and when not
