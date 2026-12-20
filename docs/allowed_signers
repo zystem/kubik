@@ -1,0 +1,2 @@
+# Keys that sign the release tags of kubik (ssh-keygen allowed_signers format; the principal * means any tagger name).
+* namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHPp5WWSw0xFjlzPEtln90NY8dc7MUvkun/14yTINPM/
