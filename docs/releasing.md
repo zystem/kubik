@@ -43,8 +43,10 @@ to be L3: the build runs in the repository's own workflow, not in a reusable wor
 
 1. The change of version: `version` in `kubik.nimble`, `Version` in `src/kubik.nim`, and a section `## X.Y.Z - date` in
    [CHANGELOG.md](../CHANGELOG.md), all in one pull request that is merged into `main`.
-2. The maintainer pushes the tag `vX.Y.Z` on that commit.
-3. [release.yml](../.github/workflows/release.yml) runs the checks of `ci.yml` and then `tools/release.py`:
+2. Before the tag, by hand: the maintainer looks at the advisories of the pins in `tools/ci.py` and of Nim, and stops
+   if a finding of the first row of [vulnerability-policy.md](vulnerability-policy.md) is open. No tool does this yet.
+3. The maintainer pushes the tag `vX.Y.Z` on that commit.
+4. [release.yml](../.github/workflows/release.yml) runs the checks of `ci.yml` and then `tools/release.py`:
    `check` (the tag is `vX.Y.Z`, it is on `main`, the versions and the changelog agree, the tree is clean: no changed and
    no untracked file), `same` (the program is built twice from nothing and both builds must give the same SHA-256),
    `build` (the archive and `SHA256SUMS`), the attestation, and `finish` (the checks of the sums and of the provenance;
