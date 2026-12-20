@@ -24,6 +24,19 @@ program in `build/test-results/`. With your own Nim (2.2 or newer): `nimble test
 
 Fuzz targets, five minutes in all (a minute each): `python3 -I tools/fuzz.py --seconds 300` (needs clang, see [docs/fuzzing.md](docs/fuzzing.md)).
 
+## Report a defect
+
+Open an issue with the form "Bug report" (it asks for the items below). A report that can be followed is fixed sooner:
+
+- the output of `kubik --version` (the version and the commit);
+- the command line, **without a token or any other secret**, and how kubik reaches the cluster (kubeconfig, token file,
+  ServiceAccount, `kubectl proxy`);
+- the Kubernetes version and, for a history source, which one (Prometheus, VictoriaMetrics, ringstore);
+- what you expected and what you saw; one frame from `--plain` is the best evidence;
+- the error line of the status bar, if any.
+
+A security problem is not a defect report: see [SECURITY.md](SECURITY.md).
+
 ## What a change must meet
 
 - **Tests**: as major functionality is added, tests of it are added to the suite in `tests/`. A fault found by a fuzz

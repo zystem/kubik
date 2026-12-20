@@ -16,4 +16,10 @@ not confirm is in scope. The parsers of those answers are fuzzed (see
 
 ## Supported versions
 
-Only the latest commit of `main`; there is no release yet.
+Written 2026-12-20, for the releases 0.1.0 and 0.1.1 (before 1.0.0 anything may change between minor versions).
+
+- **Scope.** The newest release and the commit of `main` get security fixes. A fix is published as a new release of the
+  line (for example 0.1.2), never as a patch of an older release.
+- **Duration.** An older release stops receiving security updates the day the next release is published; there is no
+  fixed time, because there is one maintainer and no schedule of releases. The Releases page shows which one is newest.
+- **What to do.** Move to the newest release; the changes since your version are in [CHANGELOG.md](CHANGELOG.md).

@@ -9,6 +9,8 @@ The kind of each page (Diátaxis): tutorial, how-to, reference, explanation.
 | [descheduler-hints.md](descheduler-hints.md) | reference | the hints and the eviction |
 | [source-ringstore-prometheus.md](source-ringstore-prometheus.md), [source-ringstore-events.md](source-ringstore-events.md) | reference | the history sources |
 | [security.md](security.md) | reference | what to expect of kubik's security |
+| [threat-model.md](threat-model.md) | explanation | the threats, the mitigations and what is not covered |
+| [dependencies.md](dependencies.md) | reference | how dependencies are chosen, obtained and tracked |
 | [architecture.md](architecture.md) | explanation | the parts and the data flow |
 | [design-oom-floor-store.md](design-oom-floor-store.md) | explanation | the store of OOM floors |
 | [research-recommendations.md](research-recommendations.md), [recommendation-data-audit.md](recommendation-data-audit.md) | explanation | working notes and an audit |

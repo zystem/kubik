@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as the documents say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste a token, a certificate key or any other secret. For a security problem use the private report in SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Output of `kubik --version`
+      placeholder: kubik 0.1.1 (commit d3ad715f9df8269d81343d624d14a4e65d9efa30)
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command line (without secrets) and how kubik reaches the cluster
+      description: Kubeconfig, token file, ServiceAccount or `kubectl proxy`; the Kubernetes version; the history source if any (Prometheus, VictoriaMetrics, ringstore).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what you saw
+      description: One frame from `--plain` and the error line of the status bar help most.
+    validations:
+      required: true
