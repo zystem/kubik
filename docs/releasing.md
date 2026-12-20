@@ -11,11 +11,15 @@ Kind: how-to (verify a release) and reference (how one is made). Written 2026-12
 | `kubik.spdx.json` | the SBOM (SPDX 2.3): kubik, the packages it is built from (each by commit), the Nim that builds it (with the SHA-256 of its archive), the test package. No licence is stated for the packages: none was looked up. It has an attestation too |
 | `SHA256SUMS` | the SHA-256 of the archive and of the SBOM |
 
-The SBOM and its attestation are made from the next release on (after 0.1.1); 0.1.0 and 0.1.1 have none. **Not run yet:** the
-release job with these steps (the code is tested; the first release will show it).
+The SBOM and its attestation are made from 0.1.2 on; 0.1.0 and 0.1.1 have none. The tag `v0.1.2` is signed with the
+maintainer's SSH key (see [SECURITY.md](../SECURITY.md)); the two earlier tags are not.
 
-Linux on amd64 only, built on Ubuntu 24.04; the program needs glibc 2.34 or newer (checked on the build 2026-12-17: the
-newest symbol it asks for is `GLIBC_2.34`). There is no image and no other platform yet ([roadmap](roadmap.md)).
+Checked 2026-12-21 on the files downloaded from the release 0.1.2: `sha256sum --check SHA256SUMS` was `OK` for the archive
+and the SBOM; `gh attestation verify` of the archive exited 0, and so did the same command with
+`--predicate-type https://spdx.dev/Document/v2.3` (the SBOM); `kubik --version` printed
+`kubik 0.1.2 (commit 1c67b0fdc6e4cfc60efb855a4f44bf7495deb975)`; the SBOM has 7 packages. Before the tag, two builds of that
+commit on the maintainer's machine gave the same program, archive and SBOM, and the SHA-256 of the archive and of the SBOM
+from the runner are the same as that machine's (`28bd35af…`, `c0ca232d…`). Not run: a build with another gcc.
 
 ## Check a download
 
@@ -24,7 +28,7 @@ You need the [GitHub CLI](https://cli.github.com/) (`gh`):
 ```bash
 gh attestation verify kubik-0.1.0-linux-amd64.tar.gz --repo zystem/kubik
 sha256sum --check SHA256SUMS
-gh attestation verify kubik-X.Y.Z-linux-amd64.tar.gz --repo zystem/kubik --predicate-type https://spdx.dev/Document/v2.3   # the SBOM, releases after 0.1.1
+gh attestation verify kubik-X.Y.Z-linux-amd64.tar.gz --repo zystem/kubik --predicate-type https://spdx.dev/Document/v2.3   # the SBOM, from 0.1.2
 tar -xzf kubik-0.1.0-linux-amd64.tar.gz
 kubik-0.1.0-linux-amd64/kubik --version
 ```
