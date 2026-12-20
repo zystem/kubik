@@ -7,9 +7,9 @@ import ./[collect, recommend, floorstore]
 
 type
   RecoRow* = object
-    workload*: string                    ## "namespace/Kind/name"
+    workload*: string ## "namespace/Kind/name"
     wref*: WorkloadRef
-    floor*: int64                        ## the stored OOM floor of this container; 0: none
+    floor*: int64     ## the stored OOM floor of this container; 0: none
     container*: string
     replicas*: int
     sidecar*: bool

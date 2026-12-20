@@ -235,23 +235,35 @@ def main() -> int:
         if problems:
             failed["smoke_screen"] = problems
 
-    # the tests of the release tool (tools/release.py); the program writes its own JUnit file
-    xml = BUILD / "release_tools.xml"
+    # the tests of our own tools: each program writes its own JUnit file
+    for key, script in (("release_tools", "test_release.py"), ("style_tools", "test_style.py"), ("coverage_tools", "test_coverage.py")):
+        xml = BUILD / f"{key}.xml"
+        xml.unlink(missing_ok=True)
+        print(f"+ python3 -I tools/{script}", flush=True)
+        status = subprocess.run([sys.executable, "-I", f"tools/{script}", f"--xml={xml}"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
+        problems = check_xml(xml)
+        if status != 0:
+            problems.insert(0, f"exit status {status}")
+        if problems:
+            failed[key] = problems
+
+    # the code style: every .nim file is what nimpretty of the pinned Nim writes (tools/style.py)
+    xml = BUILD / "style.xml"
     xml.unlink(missing_ok=True)
-    started = time.time()
-    print("+ python3 -I tools/test_release.py", flush=True)
-    status = subprocess.run([sys.executable, "-I", "tools/test_release.py", f"--xml={xml}"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
+    nimpretty = str(Path(nim).parent / "nimpretty") if Path(nim).parent != Path(".") else (shutil.which("nimpretty") or "nimpretty")
+    print("+ python3 -I tools/style.py", flush=True)
+    status = subprocess.run([sys.executable, "-I", "tools/style.py", f"--nimpretty={nimpretty}", f"--xml={xml}"], cwd=ROOT, timeout=TEST_TIMEOUT).returncode
     problems = check_xml(xml)
     if status != 0:
         problems.insert(0, f"exit status {status}")
     if problems:
-        failed["release_tools"] = problems
+        failed["style"] = problems
 
     print()
     for name, problems in failed.items():
         for p in problems:
             print(f"ci: FAIL {name}: {p}")
-    total = len(tests) + 4
+    total = len(tests) + 7
     print(f"ci: {total - len(failed)} of {total} programs passed")
     return 1 if failed else 0
 

@@ -16,12 +16,12 @@ const Fields = 17
 
 type
   EventsQuery* = object
-    fromT*, toT*: int64                 ## unix seconds; 0 = no bound
-    kind*: string                       ## "", "terminated" or "evicted"
-    reason*, namespace*: string         ## "" = any
+    fromT*, toT*: int64         ## unix seconds; 0 = no bound
+    kind*: string               ## "", "terminated" or "evicted"
+    reason*, namespace*: string ## "" = any
   EventsResult* = object
-    items*: seq[Termination]            ## oldest `lastAt` first
-    skipped*: int                       ## lines that could not be read (the caller reports them)
+    items*: seq[Termination] ## oldest `lastAt` first
+    skipped*: int            ## lines that could not be read (the caller reports them)
 
 proc none(s: string): bool = s.len == 0 or s == "-"
 
@@ -36,7 +36,7 @@ proc numberOr(s: string, v: var int64, required: bool): bool =
 
 proc parseLine(line: string, t: var Termination): bool =
   let f = line.split('\t')
-  if f.len < Fields: return false           # a later ringstore may add fields at the end
+  if f.len < Fields: return false # a later ringstore may add fields at the end
   if f[0] != "terminated" and f[0] != "evicted": return false
   if f[3].len == 0: return false
   var code, first, last, count, missed, restarts, ws, limit, request: int64

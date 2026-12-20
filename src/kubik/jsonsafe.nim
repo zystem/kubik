@@ -11,11 +11,11 @@
 ##   `nil.kind`, `nil.len` or a `for` over `nil` reads through a null pointer.
 
 import std/[json, math]
-from yyjson import nil     # qualified only: its `float`, `bool`, `int64` would hide the system ones
+from yyjson import nil # qualified only: its `float`, `bool`, `int64` would hide the system ones
 
 const
-  MaxDepth = 512          ## nesting of arrays and objects; deeper is an error
-  MaxNumberChars = 400    ## a decimal number longer than this is not a number
+  MaxDepth = 512       ## nesting of arrays and objects; deeper is an error
+  MaxNumberChars = 400 ## a decimal number longer than this is not a number
 
 proc clampInt64*(v: float): int64 =
   ## `int64(v)` is undefined behaviour for a value outside the range (a metric

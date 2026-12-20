@@ -35,11 +35,11 @@ type
     state*: LoadState
     doc*: FloorDoc
     resourceVersion*: string
-    detail*: string                      ## why, when not `lsOk`/`lsAbsent`
+    detail*: string ## why, when not `lsOk`/`lsAbsent`
 
   ListResult* = object
-    items*: Table[string, Loaded]        ## by the name of the ConfigMap
-    error*: string                       ## not empty: the listing failed, trust nothing in `items`
+    items*: Table[string, Loaded] ## by the name of the ConfigMap
+    error*: string                ## not empty: the listing failed, trust nothing in `items`
 
   SaveOutcome* = enum
     soOk, soConflict, soDenied, soFailed

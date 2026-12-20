@@ -10,17 +10,17 @@ import std/[tables, json, httpcore]
 import ./[usage, topology, floorstore, floorclient, ringprom, jsonsafe]
 
 const
-  MinSecondsSinceFloor* = 86400            ## less than a day of data after the floor is no evidence
+  MinSecondsSinceFloor* = 86400 ## less than a day of data after the floor is no evidence
 
 type
   LowerPlan* = object
     ok*: bool
-    reason*: string                        ## when not `ok`: why, for the status line
+    reason*: string          ## when not `ok`: why, for the status line
     workload*: WorkloadRef
     container*: string
-    floor*, measured*: int64               ## bytes
-    sinceSeconds*: int                     ## how long ago the floor was set
-    pods*: int                             ## live pods that were measured
+    floor*, measured*: int64 ## bytes
+    sinceSeconds*: int       ## how long ago the floor was set
+    pods*: int               ## live pods that were measured
   LowerOutcome* = enum
     loLowered, loNothing, loFailed
   LowerResult* = object

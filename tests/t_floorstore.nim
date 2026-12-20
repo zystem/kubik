@@ -35,10 +35,10 @@ suite "sha256 and the name":
 
 suite "numbers":
   test "margin: a ratio, and at least the minimum in bytes":
-    check withMargin(512 * Mi, s) == 644245095            # 512 MiB * 1.2, rounded up
-    check withMargin(100 * Mi, s) == 200 * Mi             # the minimum of 100 MiB wins
+    check withMargin(512 * Mi, s) == 644245095 # 512 MiB * 1.2, rounded up
+    check withMargin(100 * Mi, s) == 200 * Mi # the minimum of 100 MiB wins
     check withMargin(0, s) == 0
-    check withMargin(512 * Mi, Settings(margin: 0.5, marginMinBytes: 0)) == 512 * Mi  # never below 1
+    check withMargin(512 * Mi, Settings(margin: 0.5, marginMinBytes: 0)) == 512 * Mi # never below 1
 
   test "target: the larger of limit with margin and the working set":
     check floorTarget(oom("u", 1, 512 * Mi, 500 * Mi), s) == 644245095
@@ -111,7 +111,7 @@ suite "events":
     var d = newDoc(wl)
     let n = applyEvents(d, @[oom("u2", 2000, 1024 * Mi, 1000 * Mi),
                              oom("u1", 1000, 256 * Mi, 250 * Mi)], s, now0)
-    check n == 2                       # 1000 first (raises), then 2000 (raises more)
+    check n == 2 # 1000 first (raises), then 2000 (raises more)
     check d.containers["app"].log.len == 2
     check d.containers["app"].appliedUntil == 2000
 
@@ -121,7 +121,7 @@ suite "events":
     check applyEvent(d, oom("u1", 1000, 128 * Mi, 120 * Mi, "sidecar"), s, now0) == arRaised
     check d.containers.len == 2
     check floorOf(d, "app") == 644245095
-    check floorOf(d, "sidecar") == 228 * Mi        # the 100 MiB minimum wins
+    check floorOf(d, "sidecar") == 228 * Mi # the 100 MiB minimum wins
     check floorOf(d, "none") == 0
 
   test "a recommendation is never below the floor":
@@ -191,7 +191,7 @@ suite "lowering":
     check lowerIfQuiet(d, "app", thin, now0 + 40 * day, s) == qrNoEvidence
     let none = QuietEvidence(maxWorkingSet: 0, coverage: 0.0)
     check lowerIfQuiet(d, "app", none, now0 + 40 * day, s) == qrNoEvidence
-    check d.containers["app"].floorBytes == withMargin(1024 * Mi, s)   # not changed
+    check d.containers["app"].floorBytes == withMargin(1024 * Mi, s) # not changed
 
   test "a sample at the floor, or a plan that is not lower, keeps the floor":
     var d = raised()

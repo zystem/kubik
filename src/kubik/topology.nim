@@ -10,56 +10,56 @@ type
   Taint* = object
     key*, value*, effect*: string
   Toleration* = object
-    key*, op*, value*, effect*: string   ## an empty `key` with op Exists tolerates everything
+    key*, op*, value*, effect*: string ## an empty `key` with op Exists tolerates everything
   NodeInfo* = object
     name*: string
-    cpu*, mem*: float                    ## allocatable: cores, bytes
-    pods*: int                           ## allocatable pod count
+    cpu*, mem*: float ## allocatable: cores, bytes
+    pods*: int        ## allocatable pod count
     ready*, unschedulable*: bool
     labels*: Table[string, string]
     taints*: seq[Taint]
   ContainerSpec* = object
     name*, image*: string
-    cpuReq*, cpuLim*: float              ## cores; 0 = not set
-    memReq*, memLim*: float              ## bytes; 0 = not set
-    restarts*: int                       ## `restartCount` of the pod's status
-    sidecar*: bool                       ## a restartable init container
-    runtime*: string                     ## what the environment says about a JVM or a Go runtime; "" = nothing
+    cpuReq*, cpuLim*: float ## cores; 0 = not set
+    memReq*, memLim*: float ## bytes; 0 = not set
+    restarts*: int          ## `restartCount` of the pod's status
+    sidecar*: bool          ## a restartable init container
+    runtime*: string        ## what the environment says about a JVM or a Go runtime; "" = nothing
   PodInfo* = object
     id*: PodRef
-    uid*: string                         ## metadata.uid: an eviction names it, so a pod that took the name later is not hit
-    terminating*: bool                   ## has a deletionTimestamp: already on its way out
-    node*: string                        ## "" while not scheduled
+    uid*: string                              ## metadata.uid: an eviction names it, so a pod that took the name later is not hit
+    terminating*: bool                        ## has a deletionTimestamp: already on its way out
+    node*: string                             ## "" while not scheduled
     phase*: string
-    ownerKind*, ownerName*: string       ## a ReplicaSet of a Deployment reads as the Deployment; none: Pod, own name
-    cpuReq*, cpuLim*, memReq*, memLim*: float   ## effective request, limit; 0 = not set
+    ownerKind*, ownerName*: string            ## a ReplicaSet of a Deployment reads as the Deployment; none: Pod, own name
+    cpuReq*, cpuLim*, memReq*, memLim*: float ## effective request, limit; 0 = not set
     priority*: int
     labels*: Table[string, string]
     nodeSelector*: Table[string, string]
     tolerations*: seq[Toleration]
-    mirror*: bool                        ## a static pod: cannot be evicted
-    containers*: seq[ContainerSpec]      ## the containers and the sidecars, each with its own numbers
-    localStorage*: bool                  ## an emptyDir or a hostPath volume: its data is lost when the pod moves
-    claims*: seq[string]                 ## names of the PersistentVolumeClaims it mounts
+    mirror*: bool                             ## a static pod: cannot be evicted
+    containers*: seq[ContainerSpec]           ## the containers and the sidecars, each with its own numbers
+    localStorage*: bool                       ## an emptyDir or a hostPath volume: its data is lost when the pod moves
+    claims*: seq[string]                      ## names of the PersistentVolumeClaims it mounts
   Hpa* = object
     ns*, targetKind*, targetName*: string
-    cpu*, mem*: bool                     ## it scales on this resource (also per container)
-  Requirement* = object                  ## one `matchExpressions` entry of a selector
-    key*, op*: string                    ## In, NotIn, Exists, DoesNotExist
+    cpu*, mem*: bool ## it scales on this resource (also per container)
+  Requirement* = object ## one `matchExpressions` entry of a selector
+    key*, op*: string   ## In, NotIn, Exists, DoesNotExist
     values*: seq[string]
-  Pdb* = object                          ## a PodDisruptionBudget
+  Pdb* = object              ## a PodDisruptionBudget
     ns*, name*: string
     matchLabels*: Table[string, string]
     expressions*: seq[Requirement]
-    disruptionsAllowed*: int             ## how many pods may be evicted now
+    disruptionsAllowed*: int ## how many pods may be evicted now
   Topology* = object
     nodes*: seq[NodeInfo]
     pods*: seq[PodInfo]
     hpas*: seq[Hpa]
-    hpasRead*: bool                      ## false: the HorizontalPodAutoscalers could not be listed (see `notes`)
+    hpasRead*: bool     ## false: the HorizontalPodAutoscalers could not be listed (see `notes`)
     pdbs*: seq[Pdb]
-    pdbsRead*: bool                      ## false: the PodDisruptionBudgets could not be listed (see `notes`)
-    notes*: seq[string]                  ## what could not be read (e.g. ReplicaSets); the screen shows it
+    pdbsRead*: bool     ## false: the PodDisruptionBudgets could not be listed (see `notes`)
+    notes*: seq[string] ## what could not be read (e.g. ReplicaSets); the screen shows it
 
 proc str(n: JsonNode, key: string): string =
   if n.kind == JObject and n.hasKey(key) and n[key].kind == JString: n[key].getStr else: ""
@@ -95,7 +95,7 @@ proc get(fetch: Fetch, path: string): JsonNode =
   try: result = parseJsonText(r.body)
   except JsonParsingError: raise newException(SourceError, "kubernetes API: not JSON for " & path.split('?')[0])
 
-const MaxPages = 1000     ## pages of one list (500 items each): a server that never stops is an error
+const MaxPages = 1000 ## pages of one list (500 items each): a server that never stops is an error
 
 iterator pages(fetch: Fetch, path: string, limit = 500): JsonNode =
   ## The items of a list, page by page (`limit` and `continue`).
@@ -132,7 +132,7 @@ proc controllerOf(meta: JsonNode): tuple[kind, name: string] =
     if o.hasKey("controller") and not o["controller"].getBool: continue
     return (str(o, "kind"), str(o, "name"))
 
-type ReplicaSetOwners* = Table[string, string]   ## "namespace/name" of a ReplicaSet -> its Deployment
+type ReplicaSetOwners* = Table[string, string] ## "namespace/name" of a ReplicaSet -> its Deployment
 
 proc replicaSetOwners*(items: seq[JsonNode]): ReplicaSetOwners =
   ## Only a ReplicaSet whose controller is a Deployment is listed; a standalone
@@ -202,7 +202,7 @@ proc containerSpecs(p: JsonNode): seq[ContainerSpec] =
   for (key, sidecarsOnly) in [("initContainers", true), ("containers", false)]:
     for c in elems(field(spec, key)):
       let sidecar = sidecarsOnly
-      if sidecarsOnly and str(c, "restartPolicy") != "Always": continue   # an init container that ends
+      if sidecarsOnly and str(c, "restartPolicy") != "Always": continue # an init container that ends
       let name = str(c, "name")
       result.add ContainerSpec(
         name: name, image: str(c, "image"), sidecar: sidecar,
@@ -288,7 +288,7 @@ proc selects*(d: Pdb, p: PodInfo): bool =
     of "NotIn": (if has and val in e.values: return false)
     of "Exists": (if not has: return false)
     of "DoesNotExist": (if has: return false)
-    else: return false                    # an operator we do not know: do not claim a match
+    else: return false # an operator we do not know: do not claim a match
   true
 
 proc readTopology*(fetch: Fetch): Topology =

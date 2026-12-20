@@ -23,16 +23,16 @@ type
   Flavour* = enum fPrometheus, fVictoria
   PromConfig* = object
     flavour*: Flavour
-    basePath*: string     ## put before `/api/v1/...`: "" or a proxy path, or "/select/0/prometheus"
+    basePath*: string ## put before `/api/v1/...`: "" or a proxy path, or "/select/0/prometheus"
 
   Signal* = enum
     sgCrate = "crate", sgStart = "start", sgThrottle = "throttle",
     sgMemkinds = "memkinds", sgPsi = "psi", sgDiskio = "diskio", sgEvents = "events"
   Signals* = object
-    present*: bool              ## `ringstore_info` was found: an agent exposes to this server
+    present*: bool        ## `ringstore_info` was found: an agent exposes to this server
     version*: string
-    enabled*: set[Signal]       ## `ringstore_signal_enabled == 1`
-    known*: set[Signal]         ## a line was there (enabled or not)
+    enabled*: set[Signal] ## `ringstore_signal_enabled == 1`
+    known*: set[Signal]   ## a line was there (enabled or not)
 
 const
   CpuCores* = "ringstore_container_cpu_cores"
@@ -179,7 +179,7 @@ proc newRingPromSource*(fetch: Fetch, cfg: PromConfig): Usage =
                   "&start=" & $q.fromT & "&end=" & $q.toT & "&step=" & $max(1, q.step))
       for item in results(j, "matrix"):
         let r = refOf(item{"metric"})
-        if r notin wanted: continue         # the same name in another namespace
+        if r notin wanted: continue # the same name in another namespace
         var s = Series(id: r)
         for pt in elemsOf(item{"values"}):
           var v: float
@@ -247,7 +247,7 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
       if pod.len == 0: continue
       let key = [ns, pod, l{"container"}.getStr, l{"reason"}.getStr, l{"exit_code"}.getStr,
                  l{"uid"}.getStr].join("\t")
-      if idx != 0 and key notin byKey: continue       # a line with no timestamp: not a record
+      if idx != 0 and key notin byKey: continue # a line with no timestamp: not a record
       var t = byKey.getOrDefault(key)
       if idx == 0:
         var code = 0

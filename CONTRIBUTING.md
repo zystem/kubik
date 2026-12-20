@@ -42,8 +42,13 @@ A security problem is not a defect report: see [SECURITY.md](SECURITY.md).
 - **Tests**: as major functionality is added, tests of it are added to the suite in `tests/`. A fault found by a fuzz
   target gets a regression test or a corpus seed in `fuzz/corpus/`.
 - **Warnings are errors**: the build fails on the warnings listed in `STRICT_WARNINGS` in `tools/ci.py`.
-- **Style**: the Nim standard style (NEP-1: two spaces, `camelCase` procedures, `PascalCase` types). It is not enforced
-  by a tool yet.
+- **Style**: the Nim standard style (NEP-1: two spaces, `camelCase` procedures, `PascalCase` types), enforced by
+  `nimpretty` of the pinned Nim (indent 2, longest line 160): `tools/ci.py` runs `tools/style.py` and a file that differs
+  fails the check `test`. To format your change: `python3 -I tools/style.py --fix --nimpretty PATH-TO-NIMPRETTY`
+  (`nimpretty` is in the `bin` folder of Nim; another version of Nim may format differently, so use the pinned one that
+  `tools/ci.py --install-nim DIR` installs).
+- **Coverage**: statement coverage of `src/` stays at 90 % or more (`tools/coverage.py`, the CI job `coverage`; see
+  [docs/coverage.md](docs/coverage.md)). New code comes with tests that run it.
 - **Test results are XML** (JUnit), never read from console text. A check is never switched off to get green: a failing
   check is mended.
 - **Scripts**: simple ones in `ysh`, bigger ones in Python or Nim; no `shell=True`, no `sh -c`.

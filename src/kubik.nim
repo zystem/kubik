@@ -29,9 +29,9 @@ import kubeclient/[config, kubeconfig]
 import kubik/[usage, fetch, evict, floorlower, floorclient, floorstore, recommend, metricsk8s, topology, view, strips, ringprom, recoview, recoload, hints, hintview]
 
 const
-  restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
+  restoreTerminal = "\e[0m\e[?25h\e[?1049l" ## colours, cursor, main screen
   Version = "0.1.1"
-  Commit {.strdefine.} = "unknown"   ## the commit of a release build: -d:Commit=<sha>; "unknown" for any other build
+  Commit {.strdefine.} = "unknown"          ## the commit of a release build: -d:Commit=<sha>; "unknown" for any other build
 
 var
   origTermios: Termios
@@ -51,7 +51,7 @@ type
     inCluster, plain, recommend, hints, evict, saveFloors: bool
     rows: int
     refresh: int
-    prom: string                         ## "NAMESPACE/SERVICE:PORT[/PATH]"
+    prom: string ## "NAMESPACE/SERVICE:PORT[/PATH]"
     windowDays, scrapeSeconds: int
     stateNamespace: string
   Snapshot = object
@@ -140,7 +140,7 @@ proc layout(termRows, nNodes, wantRows: int): tuple[rows, perPage: int] =
   let avail = max(1, termRows - 1)
   var rows = wantRows
   if rows == 0:
-    let n = max(1, min(nNodes, 6))           # plan for six nodes on a page
+    let n = max(1, min(nNodes, 6)) # plan for six nodes on a page
     rows = max(1, (avail - n * 2) div (n * 2))
   result = (rows, max(1, avail div (2 + 2 * rows)))
 
@@ -246,11 +246,11 @@ proc runScreen(o: Options) =
   let fetch = viaKubeApi(cfg)
   let send = if o.evict: viaKubeApiSend(cfg) else: nil
   let floorSend = if o.saveFloors: viaKubeApiSend(cfg) else: nil
-  var lowerPlan: LowerPlan                     # the lowering of a floor that waits for "y"
+  var lowerPlan: LowerPlan # the lowering of a floor that waits for "y"
   var askingLower = false
-  var pending: Hint                            # the hint that waits for "y"
+  var pending: Hint # the hint that waits for "y"
   var asking = false
-  var notice = ""                              # the answer to the last eviction, until the next key
+  var notice = "" # the answer to the last eviction, until the next key
   var snap = try: load(fetch)
              except CatchableError as e: quit "kubik: " & e.msg, 1
   var error = ""
@@ -266,15 +266,15 @@ proc runScreen(o: Options) =
     stdout.flushFile())
   stdout.write "\e[?1049h\e[2J\e[?25l"
   var page = 0
-  var view = 0                                 # 0: the nodes, 1: the recommendations, 2: the hints
+  var view = 0 # 0: the nodes, 1: the recommendations, 2: the hints
   var hsel = 0
-  var phase = false                            # the blinking of the pods that the hints advise moving
+  var phase = false # the blinking of the pods that the hints advise moving
   var reco: RecoState
   var selected = 0
   var lastLoad = epochTime()
   var dirty = true
   var lastSize = (0, 0)
-  var message = ""                             # shown in the status line once: "loading..."
+  var message = "" # shown in the status line once: "loading..."
   proc wrapLines(text: string, width: int): seq[string] =
     var line = ""
     for w in text.splitWhitespace:
@@ -364,11 +364,11 @@ proc runScreen(o: Options) =
     var fds = TPollfd(fd: 0, events: POLLIN)
     if poll(addr fds, 1, 500) > 0:
       let keys = readKey()
-      if keys.len == 0: break                    # end of input
+      if keys.len == 0: break # end of input
       var i = 0
       var leave = false
       var reload = false
-      while i < keys.len:                        # several keys may arrive in one read
+      while i < keys.len: # several keys may arrive in one read
         var k = $keys[i]
         if keys[i] == '\e' and i + 2 < keys.len and keys[i + 1] == '[':
           k = keys[i .. i + 2]
@@ -384,7 +384,7 @@ proc runScreen(o: Options) =
             if res.outcome == loLowered: reload = true
           else: notice = "not lowered: cancelled"
           continue
-        if asking:                              # the answer to the question: only y (Y for a caution) goes on
+        if asking: # the answer to the question: only y (Y for a caution) goes on
           asking = false
           if k == "Y" or (k == "y" and pending.advice == haAdvised):
             let pi = podOf(snap.topo, pending.pod)
@@ -454,7 +454,7 @@ proc runScreen(o: Options) =
         snap = load(fetch)
         error = ""
       except CatchableError as e:
-        error = e.msg[0 ..< min(e.msg.len, 80)]    # the old numbers stay on the screen, with the error
+        error = e.msg[0 ..< min(e.msg.len, 80)] # the old numbers stay on the screen, with the error
       dirty = true
 
 proc main() =

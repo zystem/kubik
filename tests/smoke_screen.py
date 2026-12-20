@@ -3,6 +3,7 @@ the screen shows the nodes and pods, pages with n and p, leaves with q and resto
 terminal; --plain prints one frame; a pod with no number is counted, not drawn as zero;
 a dead API ends with a message and status 1."""
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time
+PROGRAM = os.environ.get("KUBIK_PROGRAM", "build/kubik")   # tools/coverage.py runs an instrumented build
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import faulthandler
@@ -129,7 +130,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 strip = lambda b: re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", b)
 
 # 1. --plain: one frame, no escape sequences, the status line says what has no number
-r = subprocess.run(["build/kubik", "--plain", api], capture_output=True, timeout=60)
+r = subprocess.run([PROGRAM, "--plain", api], capture_output=True, timeout=60)
 assert r.returncode == 0, r.stderr
 assert b"\x1b" not in r.stdout, "escape sequences in --plain"
 for n in NODES: assert n.encode() in r.stdout, n
@@ -142,7 +143,7 @@ print("plain: ok")
 def screen(keys, rows=14, extra=()):
     pid, fd = pty.fork()
     if pid == 0:
-        os.execv("build/kubik", ["build/kubik", api, *extra])
+        os.execv(PROGRAM, [PROGRAM, api, *extra])
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 100, 0, 0))
     attrs = termios.tcgetattr(fd)
     attrs[3] &= ~termios.ECHO
@@ -183,7 +184,7 @@ print("screen: pages, keys and restore ok")
 # 3. a signal restores the terminal (and the line settings)
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv("build/kubik", ["build/kubik", api])
+    os.execv(PROGRAM, [PROGRAM, api])
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 14, 100, 0, 0))
 o = b""
 while b"q to leave" not in o: o += os.read(fd, 1 << 20)
@@ -200,13 +201,13 @@ assert os.WIFEXITED(st) and os.WEXITSTATUS(st) == 128 + signal.SIGTERM, st
 print("signal: restored")
 
 # 4. a dead API: a message and status 1, no screen switching
-r = subprocess.run(["build/kubik", "--plain", "--api=http://127.0.0.1:1"], capture_output=True, timeout=60)
+r = subprocess.run([PROGRAM, "--plain", "--api=http://127.0.0.1:1"], capture_output=True, timeout=60)
 assert r.returncode == 1 and b"kubik:" in r.stderr, (r.returncode, r.stderr)
 print("dead API: ok")
 
 # 5. the recommendations as text: one workload, the reasons, read only
 prom = "--prom=vm/vm:8428"
-r = subprocess.run(["build/kubik", "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
+r = subprocess.run([PROGRAM, "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
 assert r.returncode == 0, r.stderr
 text = r.stdout.decode()
 assert "WORKLOAD" in text and "app/ReplicaSet/web-abc" in text, text[:300]
@@ -216,7 +217,7 @@ assert "\x1b" not in text
 print("recommend (plain): ok")
 
 # 6. without a Prometheus: a message and status 1; in the screen the view says what to do
-r = subprocess.run(["build/kubik", "--plain", "--recommend", api], capture_output=True, timeout=60)
+r = subprocess.run([PROGRAM, "--plain", "--recommend", api], capture_output=True, timeout=60)
 assert r.returncode == 1 and b"--prom=NAMESPACE/SERVICE:PORT" in r.stderr, (r.returncode, r.stderr)
 out, status, _ = screen([(b"v", b"not available"), (b"q", b"\x1b[?1049l")], rows=24)
 assert os.WEXITSTATUS(status) == 0 and b"Recommendations are not available" in strip(out)
@@ -232,7 +233,7 @@ assert out.rstrip().endswith(b"\x1b[0m\x1b[?25h\x1b[?1049l")
 print("recommend (screen): ok")
 
 # 8. hints for the descheduler: the first node is busy, a small pod could move; text, list and blinking
-r = subprocess.run(["build/kubik", "--plain", "--hints", api], capture_output=True, timeout=60)
+r = subprocess.run([PROGRAM, "--plain", "--hints", api], capture_output=True, timeout=60)
 assert r.returncode == 0, r.stderr
 text = r.stdout.decode()
 assert "alpha-1" in text and "app/web-0-1" in text and "advised" in text, text[:400]
@@ -246,9 +247,9 @@ assert b"app/web-0-1" in text and b"read only" in text, text[-500:]
 print("hints (screen, blinking): ok")
 # 11. saving the floors: without --save-floors a note says how; with it one ConfigMap is created in kubik-system
 EVICTIONS.clear()
-r = subprocess.run(["build/kubik", "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
+r = subprocess.run([PROGRAM, "--plain", "--recommend", prom, api], capture_output=True, timeout=90)
 assert r.returncode == 0 and b"--save-floors" in r.stdout and not EVICTIONS, (r.stdout[-300:], EVICTIONS)
-r = subprocess.run(["build/kubik", "--plain", "--recommend", "--save-floors", prom, api], capture_output=True, timeout=90)
+r = subprocess.run([PROGRAM, "--plain", "--recommend", "--save-floors", prom, api], capture_output=True, timeout=90)
 assert r.returncode == 0 and b"saved to ConfigMaps in 'kubik-system'" in r.stdout, r.stdout[-400:]
 assert len(EVICTIONS) == 1 and EVICTIONS[0][0] == "/api/v1/namespaces/kubik-system/configmaps", EVICTIONS
 cm = json.loads(EVICTIONS[0][1])
@@ -301,7 +302,7 @@ EVICT_CODE[0] = 429
 out, status, _ = screen([(b"h", b"kubik hints"), (b"e", b"Evict app/web-0-1"), (b"y", b"refused (HTTP 429)"),
                          (b"q", b"\x1b[?1049l")], rows=40, extra=["--evict"])
 assert os.WEXITSTATUS(status) == 0 and len(EVICTIONS) == 2, EVICTIONS
-r = subprocess.run(["build/kubik", "--plain", "--evict", api], capture_output=True, timeout=60)
+r = subprocess.run([PROGRAM, "--plain", "--evict", api], capture_output=True, timeout=60)
 assert r.returncode == 2 and b"screen only" in r.stderr, r.stderr
 print("eviction: ok")
 
@@ -317,12 +318,12 @@ with tempfile.TemporaryDirectory() as d:
                 "users:\n- name: u\n  user:\n    token: test-token\n"
                 "contexts:\n- name: dead\n  context:\n    cluster: dead\n    user: u\n"
                 "- name: live\n  context:\n    cluster: live\n    user: u\n" % url)
-    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--context=live"], capture_output=True, timeout=60)
+    r = subprocess.run([PROGRAM, "--plain", "--kubeconfig=" + kc, "--context=live"], capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert b"5 nodes, 17 pods" in r.stdout, r.stdout[-200:]
-    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--context=nope"], capture_output=True, timeout=60)
+    r = subprocess.run([PROGRAM, "--plain", "--kubeconfig=" + kc, "--context=nope"], capture_output=True, timeout=60)
     assert r.returncode == 1 and b'"nope" is not in the file' in r.stderr, r.stderr
-    r = subprocess.run(["build/kubik", "--plain", "--kubeconfig=" + kc, "--in-cluster"], capture_output=True, timeout=60)
+    r = subprocess.run([PROGRAM, "--plain", "--kubeconfig=" + kc, "--in-cluster"], capture_output=True, timeout=60)
     assert r.returncode == 2 and b"do not go together" in r.stderr, r.stderr
 print("kubeconfig: ok")
 server.shutdown()
