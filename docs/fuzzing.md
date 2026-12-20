@@ -19,10 +19,10 @@ A target catches the exceptions its parser documents (`FloorError`, `SourceError
 ## Run it
 
 ```bash
-python3 -I tools/fuzz.py --seconds 60
+python3 -I tools/fuzz.py --seconds 300 --corpus build/fuzz/corpus --crashes build/fuzz/crashes --junit build/fuzz.xml
 ```
 
-It builds each target with clang (`-fsanitize=fuzzer,address,undefined`, runtime checks of Nim on, no leak check off), replays `fuzz/corpus/<target>/` and fuzzes for the seconds given. It writes `build/fuzz.xml` (JUnit, one case for each target), the log of each target in `build/fuzz/<target>.log`, crashes in `build/fuzz/crashes/<target>/` and what is new in `build/fuzz/new/<target>/`. Exit status 1 when a target crashed. `--targets f_floor,f_topology` picks some; `--build-only --out DIR` builds for ClusterFuzzLite.
+It builds each target with clang (`-fsanitize=fuzzer,address,undefined`, runtime checks of Nim on, no leak check off). `--seconds` is the total, divided equally among the targets (300 s over 5 targets: 60 s each). `--corpus DIR` is kept between runs: `DIR/<target>/` is filled from `fuzz/corpus/<target>/` when empty, fuzzed in, and merged at the end (`-merge=1`) so it does not grow without end. Before the fuzzing the repository's corpus and the crashes saved by earlier runs (`--crashes DIR/<target>/`) are replayed. `--junit FILE` (default `build/fuzz.xml`) has one case for each target with the properties `seconds_requested`, `seconds_measured` (timed around the fuzzer), `execs` and `corpus_files`; the log of each target is `build/fuzz/<target>.log`. Exit status 0 only when no target failed and each one measured at least 90 % of its seconds. Before an AddressSanitizer run it stops when `vm.mmap_rnd_bits` is above 28 (where the file cannot be read it says so and goes on). The network is used before the fuzzing only, to fetch the pinned yyjson. `--targets f_floor,f_topology` picks some; `--build-only --out DIR` builds for ClusterFuzzLite.
 
 A finding is mended in the code and its input is added to `fuzz/corpus/<target>/` (a regression input; the short run replays it).
 
@@ -42,7 +42,7 @@ A finding is mended in the code and its input is added to `fuzz/corpus/<target>/
 
 ## Not done, not run
 
-- Run 2026-12-16 on this machine: all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. A long run was **not done**.
+- Run 2026-12-20 on this machine with the contract flags: five targets, 50 s in all (10 s each), then a second run on the kept corpus (2 targets, 20 s); no crash, the corpus kept and merged, JUnit with the properties read back. The run of 2026-12-16 (before the contract): all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. A long run was **not done**.
 - The workflows of ClusterFuzzLite were **not run on GitHub**; the image and `build.sh` were built and run locally with the `compile` command of the base builder (address sanitizer).
 - No storage repository for the corpus of the long run; no OSS-Fuzz.
 - Not fuzzed: command-line arguments, kubeconfig (read by kubeclient: its own project), the TLS and HTTP layer (kubeclient, BearSSL), the yyjson wrapper.

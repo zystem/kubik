@@ -22,7 +22,7 @@ python3 -I tools/ci.py
 It ends with a line such as `ci: 19 of 19 programs passed` (run on 2026-12-17) and leaves a JUnit XML file for each test
 program in `build/test-results/`. With your own Nim (2.2 or newer): `nimble test`.
 
-Fuzz targets, one minute each: `python3 -I tools/fuzz.py --seconds 60` (needs clang, see [docs/fuzzing.md](docs/fuzzing.md)).
+Fuzz targets, five minutes in all (a minute each): `python3 -I tools/fuzz.py --seconds 300` (needs clang, see [docs/fuzzing.md](docs/fuzzing.md)).
 
 ## What a change must meet
 

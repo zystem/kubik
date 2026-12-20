@@ -35,8 +35,8 @@ jobs:
           if-no-files-found: error
 
   fuzz:
-    # The corpus and the saved crashes are replayed and each target is fuzzed for a
-    # minute; the verdict is JUnit XML (build/fuzz.xml). ClusterFuzzLite does the long runs.
+    # The corpus and the saved crashes are replayed and the targets are fuzzed for 5 minutes
+    # in all (a minute each); the verdict is JUnit XML (build/fuzz.xml). ClusterFuzzLite does the long runs.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fuzz
-        run: python3 -I tools/fuzz.py --install-nim "$RUNNER_TEMP/nim" --seconds 60
+        run: python3 -I tools/fuzz.py --install-nim "$RUNNER_TEMP/nim" --seconds 300
       - name: Keep the results and the findings
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -54,5 +54,5 @@ jobs:
             build/fuzz.xml
             build/fuzz/*.log
             build/fuzz/crashes
-            build/fuzz/new
+            build/fuzz/corpus
           if-no-files-found: error
