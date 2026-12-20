@@ -48,6 +48,12 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/dist/kubik-*.tar.gz
 
+      - name: SBOM attestation of the archive
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: ${{ runner.temp }}/dist/kubik-*.tar.gz
+          sbom-path: ${{ runner.temp }}/dist/kubik.spdx.json
+
       - name: Keep the bundle, verify the provenance and the sums (a failure stops the release)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,4 +66,4 @@ jobs:
         run: |
           set -eu
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/dist"/kubik-*.tar.gz "$RUNNER_TEMP/dist"/kubik-*.tar.gz.intoto.jsonl "$RUNNER_TEMP/dist"/SHA256SUMS
+            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/dist"/kubik-*.tar.gz "$RUNNER_TEMP/dist"/kubik-*.tar.gz.intoto.jsonl "$RUNNER_TEMP/dist/kubik.spdx.json" "$RUNNER_TEMP/dist"/SHA256SUMS

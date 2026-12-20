@@ -8,7 +8,11 @@ Kind: how-to (verify a release) and reference (how one is made). Written 2026-12
 |---|---|
 | `kubik-X.Y.Z-linux-amd64.tar.gz` | `kubik` (the program), `LICENSE`, `README.md`, in a folder of the same name |
 | `kubik-X.Y.Z-linux-amd64.tar.gz.intoto.jsonl` | the signed provenance of the archive (a GitHub artifact attestation) |
-| `SHA256SUMS` | the SHA-256 of the archive |
+| `kubik.spdx.json` | the SBOM (SPDX 2.3): kubik, the packages it is built from (each by commit), the Nim that builds it (with the SHA-256 of its archive), the test package. No licence is stated for the packages: none was looked up. It has an attestation too |
+| `SHA256SUMS` | the SHA-256 of the archive and of the SBOM |
+
+The SBOM and its attestation are made from the next release on (after 0.1.1); 0.1.0 and 0.1.1 have none. **Not run yet:** the
+release job with these steps (the code is tested; the first release will show it).
 
 Linux on amd64 only, built on Ubuntu 24.04; the program needs glibc 2.34 or newer (checked on the build 2026-12-17: the
 newest symbol it asks for is `GLIBC_2.34`). There is no image and no other platform yet ([roadmap](roadmap.md)).
@@ -20,6 +24,7 @@ You need the [GitHub CLI](https://cli.github.com/) (`gh`):
 ```bash
 gh attestation verify kubik-0.1.0-linux-amd64.tar.gz --repo zystem/kubik
 sha256sum --check SHA256SUMS
+gh attestation verify kubik-X.Y.Z-linux-amd64.tar.gz --repo zystem/kubik --predicate-type https://spdx.dev/Document/v2.3   # the SBOM, releases after 0.1.1
 tar -xzf kubik-0.1.0-linux-amd64.tar.gz
 kubik-0.1.0-linux-amd64/kubik --version
 ```

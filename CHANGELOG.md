@@ -3,6 +3,11 @@
 Versions follow `X.Y.Z`; before 1.0.0 anything may change between minor versions. The release notes of a
 version are its section below.
 
+## Unreleased
+
+- Releases carry an SBOM (`kubik.spdx.json`, SPDX 2.3) with its own attestation.
+- Every commit of a pull request needs a DCO sign-off (`git commit -s`); the check is the workflow `dco`.
+
 ## 0.1.1 - 2026-12-19
 
 The first release whose file can be rebuilt by anyone. No change in the program.
