@@ -10,8 +10,8 @@ type Obj = object
 
 var
   objs: OrderedTable[string, Obj]
-  calls: seq[string]               ## "METHOD path"
-  interfere, createRace: int      ## how many times another writer gets in first
+  calls: seq[string]         ## "METHOD path"
+  interfere, createRace: int ## how many times another writer gets in first
   denyRead, denyWrite, failList, boom: bool
   pageSize = 2
   nextRv = 100
@@ -163,7 +163,7 @@ suite "the store":
     check r.outcome == uoWritten
     check r.tries == 2
     let d = decode(objs[configMapName(wl)].text)
-    check "sidecar0" in d.containers          # not lost
+    check "sidecar0" in d.containers # not lost
     check d.containers["app"].appliedUntil == 2000
 
   test "conflicts all the time: it gives up after the tries, and says so":
@@ -190,7 +190,7 @@ suite "the store":
     calls.setLen(0)
     let r = store().update(wl, raiseApp("u1", 1000))
     check r.outcome == uoRefused
-    check calls.len == 1                       # the read only
+    check calls.len == 1 # the read only
     check objs[name] == before
 
   test "an unreadable ConfigMap is never rewritten; it is not 'no floor'":
@@ -245,7 +245,7 @@ suite "the listing":
     let res = store().listAll()
     check res.error == ""
     check res.items.len == 5
-    check calls.len == 3                       # 2 + 2 + 1
+    check calls.len == 3 # 2 + 2 + 1
     check "continue=tok%3D%3D-2" in calls[1]
     for w in workloads(5):
       let l = res.find(w)
@@ -259,7 +259,7 @@ suite "the listing":
     discard applyEvent(d1, oom("u", 1000), s, 1000)
     seed(configMapName(ws[0]), encode(d1))
     seed(configMapName(ws[1]), "garbage")
-    seed(configMapName(ws[2]), encode(newDoc(ws[0])))   # the name of ws[2], the document of ws[0]
+    seed(configMapName(ws[2]), encode(newDoc(ws[0]))) # the name of ws[2], the document of ws[0]
     let res = store().listAll()
     check res.error == ""
     check res.find(ws[0]).state == lsOk

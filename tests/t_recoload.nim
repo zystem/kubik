@@ -37,9 +37,9 @@ proc mux(p: string): Reply {.gcsafe.} =
     (404, "")
 
 var
-  writes: seq[(string, string, string)]     # method, path, body of what the send saw
-  getCm = (404, "")                         # the answer to a GET of one ConfigMap
-  postCodes: seq[int]                       # answers to successive POSTs; empty: 201
+  writes: seq[(string, string, string)] # method, path, body of what the send saw
+  getCm = (404, "")                     # the answer to a GET of one ConfigMap
+  postCodes: seq[int]                   # answers to successive POSTs; empty: 201
 
 proc sendMux(m: HttpMethod, p, body: string): Reply {.gcsafe.} =
   {.cast(gcsafe).}:
@@ -79,8 +79,8 @@ proc healthy() =
   on "quantile_over_time", vec((app, "0.3"))
   on "count_over_time", vec((app, "36000"))
   on "cpu_cores_max", vec((app, "0.9"))
-  on "working_set_bytes_max", vec((app, "629145600"))          # 600 MiB
-  on "time() - ringstore_container_start_time_seconds", vec((app, "864000"))   # 10 days
+  on "working_set_bytes_max", vec((app, "629145600")) # 600 MiB
+  on "time() - ringstore_container_start_time_seconds", vec((app, "864000")) # 10 days
 
 suite "the whole path":
   setup: reset()
@@ -94,7 +94,7 @@ suite "the whole path":
     check a.cpuReq.verdict == vLower and abs(a.cpuReq.value - 0.33) < 1e-9
     check a.memReq.verdict == vLower
     check a.memReq.value >= float(690 * MiB) and a.memReq.value <= float(691 * MiB)
-    check a.cpuLim.verdict == vKeep                         # no limit, as the policy says
+    check a.cpuLim.verdict == vKeep # no limit, as the policy says
     let rows = recoRows(r.collected, r.recs)
     check rows.len == 1 and rows[0].workload == "shop/Deployment/cart"
 
@@ -112,7 +112,7 @@ suite "the whole path":
     for n in r.notes:
       if "not saved" in n: said = true
     check said
-    for c in calls: check not c.contains("PUT") and not c.contains("POST")     # only reads were made
+    for c in calls: check not c.contains("PUT") and not c.contains("POST") # only reads were made
 
   test "a stored floor is respected; the same event is not counted again":
     healthy()
@@ -123,9 +123,9 @@ suite "the whole path":
     configMaps = $(%*{"items": [{"metadata": {"name": name, "resourceVersion": "5"}, "data": {"floor.json": encode(d)}}], "metadata": {}})
     let t = %*{"namespace": "shop", "pod": "cart-1", "container": "app", "reason": "OOMKilled", "exit_code": "137", "uid": "u1", "qos": "Burstable"}
     on "termination_timestamp_seconds", vec((t, "1764999000"))
-    on "termination_memory_limit_bytes", vec((t, "900") )
+    on "termination_memory_limit_bytes", vec((t, "900"))
     let r = loadRecommendations(mux, topo, opts, 1765000000)
-    check r.unsaved == 0                                     # already in the store: stale
+    check r.unsaved == 0 # already in the store: stale
     check r.collected.items[0].input.floor == 900 * MiB
     check r.recs[0].memReq.value >= float(900 * MiB)
 
@@ -184,7 +184,7 @@ suite "saving the floors":
         check doc.containers["app"].floorBytes == withMargin(536870912, Settings())
         check cm["metadata"]["labels"]["kubik.zystem.io/kind"].getStr == "oom-floor"
     check posts == 1
-    for (m, _, _) in writes: check m in ["GET", "POST"]      # no delete, no patch
+    for (m, _, _) in writes: check m in ["GET", "POST"] # no delete, no patch
 
   test "a conflict is read again and applied again":
     oom()
@@ -202,7 +202,7 @@ suite "saving the floors":
     let r = loadRecommendations(mux, topo, o, 1765000000)
     check r.saved == 0 and r.unsaved == 1
     check r.said("get, list, create and update")
-    check r.collected.items[0].input.floor == withMargin(536870912, Settings())   # still used in memory
+    check r.collected.items[0].input.floor == withMargin(536870912, Settings()) # still used in memory
 
   test "somebody stored it already: nothing is written":
     oom()
@@ -237,7 +237,7 @@ suite "when it cannot":
 
   test "a signal that is off is said":
     healthy()
-    promAnswers.insert(("ringstore_signal_enabled", vec((%*{"signal": "crate"}, "0"), (%*{"signal": "throttle"}, "1"))), 0)   # first match wins
+    promAnswers.insert(("ringstore_signal_enabled", vec((%*{"signal": "crate"}, "0"), (%*{"signal": "throttle"}, "1"))), 0) # first match wins
     let r = loadRecommendations(mux, topo, opts, 1765000000)
     var said = false
     for n in r.notes:

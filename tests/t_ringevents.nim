@@ -33,7 +33,7 @@ suite "the records":
     let e = r.items[1]
     check e.evicted and e.container == "" and e.reason == "Evicted" and e.memLimit == 0
     let p = r.items[2]
-    check p.workingSet == 0 and p.memLimit == 0 and p.memRequest == 0       # none, not a measured zero
+    check p.workingSet == 0 and p.memLimit == 0 and p.memRequest == 0 # none, not a measured zero
 
   test "lines that cannot be read are counted, never turned into records":
     let body = [oom,

@@ -70,7 +70,7 @@ suite "CPU request":
     c.hpaUnknown = true
     check one(c).cpuReq.verdict == vWithheld
     check anyWhy(one(c).cpuReq, "could not be listed")
-    check one(c).memReq.verdict != vWithheld         # memory is not held back by it
+    check one(c).memReq.verdict != vWithheld # memory is not held back by it
 
   test "a crash loop blocks a lowering, not a raise":
     var c = base()
@@ -89,7 +89,7 @@ suite "CPU request":
 suite "CPU limit":
   test "the default policy is no limit; a limit that is set is removed, and why":
     var c = base()
-    check one(c).cpuLim.verdict == vKeep              # none, none
+    check one(c).cpuLim.verdict == vKeep # none, none
     c.cpuLim = 0.5
     c.hasThrottle = true
     c.throttleRatio = 0.12
@@ -166,7 +166,7 @@ suite "memory":
     check r.verdict == vKeep
     check anyWhy(r, "could not be read")
     c.hasMem = false
-    c.floor = 2 * GiB                                 # not trusted: the store was not read
+    c.floor = 2 * GiB # not trusted: the store was not read
     check one(c).memReq.verdict == vWithheld
 
   test "a crash loop blocks a lowering of memory":
@@ -183,7 +183,7 @@ suite "memory":
     c = base()
     c.memReq = 700 * MiB
     c.memLim = 700 * MiB
-    c.memPeak = 600 * MiB                             # the request would be about 690 MiB: inside the deadband
+    c.memPeak = 600 * MiB # the request would be about 690 MiB: inside the deadband
     let k = one(c)
     check k.memReq.verdict == vKeep
     check k.memLim.verdict == vKeep
@@ -247,11 +247,11 @@ suite "the pod":
   test "the runtime note comes only when the memory limit moves":
     var c = base()
     c.runtimeNote = "JVM: change -Xmx with the limit"
-    c.memReq = 700 * MiB                            # inside the deadband: the limit stays
+    c.memReq = 700 * MiB # inside the deadband: the limit stays
     c.memLim = 700 * MiB
     check one(c).memLim.verdict == vKeep
     for w in one(c).warnings: check "JVM" notin w
-    c.memLim = 0                                    # no limit: one is set
+    c.memLim = 0 # no limit: one is set
     var found = false
     for w in one(c).warnings:
       if "JVM" in w: found = true

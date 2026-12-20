@@ -13,11 +13,11 @@ type
   NodeView* = object
     name*: string
     ready*: bool
-    capacity*: array[2, float]           ## allocatable CPU in cores, memory in bytes
-    used*: array[2, float]               ## the share used by the pods that have a number, not clamped
-    pods*: array[2, seq[Pod]]            ## biggest first
-    podCount*: int                       ## pods scheduled on the node
-    noCpu*, noMem*: int                  ## pods with no number of that kind
+    capacity*: array[2, float] ## allocatable CPU in cores, memory in bytes
+    used*: array[2, float]     ## the share used by the pods that have a number, not clamped
+    pods*: array[2, seq[Pod]]  ## biggest first
+    podCount*: int             ## pods scheduled on the node
+    noCpu*, noMem*: int        ## pods with no number of that kind
 
 proc nodeViews*(topo: Topology, now: seq[PodUsage], evict: seq[PodRef] = @[]): seq[NodeView] =
   ## `evict`: the pods that the descheduler hints advise to move; their strips blink.

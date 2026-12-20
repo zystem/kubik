@@ -5,8 +5,8 @@ import kubik/[usage, floorstore, ringprom]
 # ---- a stand-in for the Prometheus API: answers by a part of the query text ----
 
 var
-  asked: seq[string]          ## "path | decoded query"
-  answers: seq[(string, (int, string))]   ## a part of the query -> reply
+  asked: seq[string]                    ## "path | decoded query"
+  answers: seq[(string, (int, string))] ## a part of the query -> reply
 
 proc ask(path: string): Reply {.gcsafe.} =
   {.cast(gcsafe).}:
@@ -59,13 +59,13 @@ suite "signals":
     check s.present
     check s.version == "0.3.0"
     check s.enabled == {sgCrate, sgEvents}
-    check s.known == {sgCrate, sgEvents, sgPsi}     # a signal that is off is known, not enabled
+    check s.known == {sgCrate, sgEvents, sgPsi} # a signal that is off is known, not enabled
 
   test "no ringstore_info: nothing of ringstore reaches this server":
     let s = readSignals(fetch, cfg)
     check not s.present
     check s.enabled == {}
-    check asked.len == 1                            # it did not go on to ask the signals
+    check asked.len == 1 # it did not go on to ask the signals
 
 suite "now":
   setup: reset()
@@ -79,7 +79,7 @@ suite "now":
     check now.len == 3
     check now[0].id == PodRef(ns: "app", pod: "a")
     check now[0].cpu == 1.5 and now[0].hasCpu and now[0].mem == 1000 and now[0].hasMem
-    check now[1].id.pod == "b" and not now[1].hasCpu and now[1].hasMem      # no CPU line: unknown
+    check now[1].id.pod == "b" and not now[1].hasCpu and now[1].hasMem # no CPU line: unknown
     check now[2].id.pod == "c" and now[2].hasCpu and not now[2].hasMem
     check "sum by (namespace,pod)(max by (namespace,pod,container)(ringstore_container_cpu_cores" in asked[0]
 
@@ -100,7 +100,7 @@ suite "now":
     on "ringstore", """{"status":"error","errorType":"bad_data","error":"parse error"}"""
     expect SourceError: discard newRingPromSource(fetch, cfg).now()
     reset()
-    on "ringstore", mat(ser(L("app", "a"), [(1, "1")]))       # a matrix where a vector is wanted
+    on "ringstore", mat(ser(L("app", "a"), [(1, "1")])) # a matrix where a vector is wanted
     expect SourceError: discard newRingPromSource(fetch, cfg).now()
     let raising: Fetch = proc (p: string): Reply {.gcsafe.} = raise newException(IOError, "no route")
     expect SourceError: discard newRingPromSource(raising, cfg).now()
@@ -118,8 +118,8 @@ suite "history":
 
   test "a pod: the CPU of the containers summed, the exact pods only":
     on "namespace=~", mat(ser(L("app", "a"), [(100, "1"), (110, "NaN"), (120, "2")]),
-                          ser(L("other", "a"), [(100, "9")]),              # same name, other namespace
-                          ser(L("app", "empty"), []))
+                          ser(L("other", "a"), [(100, "9")]), # same name, other namespace
+      ser(L("app", "empty"), []))
     let u = newRingPromSource(fetch, cfg)
     let h = u.history(HistoryQuery(metric: mCpu, pods: @[PodRef(ns: "app", pod: "a"),
                                                          PodRef(ns: "app", pod: "empty")],
@@ -128,7 +128,8 @@ suite "history":
     check h[0].id == PodRef(ns: "app", pod: "a")
     check h[0].points == @[(t: 100'i64, v: 1.0), (t: 120'i64, v: 2.0)]
     check asked.len == 1
-    check "/api/v1/query_range | sum by (namespace,pod)(max by (namespace,pod,container)(ringstore_container_cpu_cores{namespace=~\"app\",pod=~\"a|empty\"}))" == asked[0]
+    check "/api/v1/query_range | sum by (namespace,pod)(max by (namespace,pod,container)(ringstore_container_cpu_cores{namespace=~\"app\",pod=~\"a|empty\"}))" ==
+        asked[0]
 
   test "a container: its own series, with the container in the id":
     on "ringstore_container_memory_working_set_bytes", mat(ser(L("app", "a", "main"), [(100, "500")]),
@@ -165,7 +166,7 @@ suite "numbers for the recommendations":
     on "ringstore_container_memory_working_set_bytes_max", vec(
       (L("shop", "cart-1", "app"), "734003200"), (L("shop", "cart-1", ""), "5"))
     let t = peakMemory(fetch, cfg, 1209600)
-    check t.len == 1                                   # a series with no container is not a container
+    check t.len == 1 # a series with no container is not a container
     check t[PodRef(ns: "shop", pod: "cart-1", container: "app")] == 734003200.0
     check "max_over_time(ringstore_container_memory_working_set_bytes_max[1209600s])" in asked[0]
     check "max by (namespace,pod,container)" in asked[0]
@@ -219,7 +220,7 @@ suite "terminations":
     var doc = newDoc(WorkloadRef(namespace: "shop", kind: "Deployment", name: "cart"))
     let s = Settings()
     var results: seq[ApplyResult]
-    for round in 1 .. 2:                                 # the same records read twice
+    for round in 1 .. 2: # the same records read twice
       for t in readTerminations(fetch, cfg):
         results.add applyEvent(doc, t.toOomEvent, s, 1765000300)
     check results == @[arRaised, arIgnored, arStale, arIgnored]
@@ -240,7 +241,7 @@ suite "all the numbers of a container":
     on "count_over_time", vec((c, "27360"))
     on "cpu_cores_max", vec((c, "0.9"))
     on "working_set_bytes_max", vec((c, "734003200"), (L("shop", "cart-1", "side"), "100"))
-    on "time() - ringstore_container_start_time_seconds", vec((c, "864000"))     # 10 days
+    on "time() - ringstore_container_start_time_seconds", vec((c, "864000")) # 10 days
     on "throttled_periods_ratio", vec((c, "0.12"))
     on "pressure_cpu_waiting_ratio", vec((c, "0.07"))
     let t = containerStats(fetch, cfg, 14 * 86400, 30)
@@ -249,7 +250,7 @@ suite "all the numbers of a container":
     check s.hasCpu and s.cpuQuantile == 0.3 and s.cpuPeak == 0.9
     check s.hasMem and s.memPeak == 734003200
     check s.historySeconds == 864000
-    check abs(s.coverage - 0.95) < 1e-9                  # 27360 of 864000 / 30 = 28800
+    check abs(s.coverage - 0.95) < 1e-9 # 27360 of 864000 / 30 = 28800
     check s.hasThrottle and s.throttleRatio == 0.12 and s.hasPsi and s.psiCpuWaiting == 0.07
     check s.windowSeconds == 14 * 86400
     # a container that has memory only: no CPU is not a zero, and no uptime is no history

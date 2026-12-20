@@ -56,3 +56,24 @@ jobs:
             build/fuzz/crashes
             build/fuzz/corpus
           if-no-files-found: error
+
+  coverage:
+    # Statement coverage of src/ by the unit tests and the pty checks (tools/coverage.py): the job fails
+    # under 90 %. The result is JUnit XML and a JSON with the lines that were not run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure
+        run: python3 -I tools/coverage.py --install-nim "$RUNNER_TEMP/nim" --out build/coverage --min 90 --xml build/coverage.xml
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            build/coverage.xml
+            build/coverage/coverage.json
+          if-no-files-found: error

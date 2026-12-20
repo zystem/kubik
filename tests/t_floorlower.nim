@@ -17,9 +17,9 @@ let
     PodInfo(id: PodRef(ns: "shop", pod: "other-1"), node: "n2", ownerKind: "Deployment", ownerName: "other")])
 
 var
-  stored = ""            # the text of floor.json; "" = no ConfigMap
+  stored = ""                  # the text of floor.json; "" = no ConfigMap
   rv = 5
-  peaks: seq[(string, string)]      # pod, bytes
+  peaks: seq[(string, string)] # pod, bytes
   promCode = 200
   puts: seq[string]
   reviewCode = 200

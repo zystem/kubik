@@ -20,14 +20,14 @@ suite "the nodes of the screen":
     let vs = nodeViews(t, @[use("a", "small", 0.1, 0.5 * GiB), use("a", "big", 0.9, 2 * GiB),
                             use("b", "other", 2.0, 4 * GiB), use("c", "pending", 9, 9 * GiB)])
     check vs.len == 2
-    check vs[0].name == "n1" and not vs[0].ready and vs[1].name == "n2"          # by name
+    check vs[0].name == "n1" and not vs[0].ready and vs[1].name == "n2" # by name
     check vs[0].podCount == 2
     check vs[0].pods[0].len == 2 and vs[0].pods[0][0].name == "big" and vs[0].pods[0][1].name == "small"
-    check abs(vs[0].used[0] - 0.5) < 1e-9                                       # (0.9 + 0.1) / 2
-    check abs(vs[0].used[1] - 0.625) < 1e-9                                     # 2.5 GiB of 4
+    check abs(vs[0].used[0] - 0.5) < 1e-9 # (0.9 + 0.1) / 2
+    check abs(vs[0].used[1] - 0.625) < 1e-9 # 2.5 GiB of 4
     check abs(vs[1].used[0] - 0.5) < 1e-9 and abs(vs[1].used[1] - 0.5) < 1e-9
-    check vs[0].pods[0][0].fill == 0.9                                          # use over request
-    check vs[1].pods[0][0].fill == 0.0                                          # no request: no share
+    check vs[0].pods[0][0].fill == 0.9 # use over request
+    check vs[1].pods[0][0].fill == 0.0 # no request: no share
     check vs[0].capacity == [2.0, 4 * GiB]
 
   test "a pod with no number is neither drawn nor a zero; it is counted":

@@ -17,15 +17,15 @@ type
     windowSeconds*, scrapeSeconds*: int
     stateNamespace*: string
     policy*: Policy
-    settings*: Settings                  ## the margins of the floor
-    send*: Send                          ## nil: read only. Set: the raised floors are saved through it
+    settings*: Settings ## the margins of the floor
+    send*: Send         ## nil: read only. Set: the raised floors are saved through it
   RecoResult* = object
     collected*: Collected
     recs*: seq[Recommendation]
     notes*: seq[string]
-    error*: string                       ## not empty: no recommendations at all, and why
-    unsaved*: int                        ## workloads whose floors were raised in memory from events and are not stored
-    saved*: int                          ## workloads whose floors were written by this call
+    error*: string ## not empty: no recommendations at all, and why
+    unsaved*: int  ## workloads whose floors were raised in memory from events and are not stored
+    saved*: int    ## workloads whose floors were written by this call
 
 proc readOnlySend*(fetch: Fetch): Send =
   ## The store of floors wants a `Send`; this one only reads, so nothing here can write.
@@ -60,13 +60,13 @@ proc loadRecommendations*(fetch: Fetch, topo: Topology, o: RecoOptions, now: int
     var owner = initTable[(string, string), WorkloadRef]()
     for p in topo.pods: owner[(p.id.ns, p.id.pod)] = WorkloadRef(namespace: p.id.ns, kind: p.ownerKind, name: p.ownerName)
     var unmapped = 0
-    var raisedBy = initOrderedTable[string, (WorkloadRef, seq[OomEvent])]()   # the events of the workloads whose floor went up
+    var raisedBy = initOrderedTable[string, (WorkloadRef, seq[OomEvent])]() # the events of the workloads whose floor went up
     var perWorkload = initTable[string, (WorkloadRef, seq[OomEvent])]()
     for t in terms:
       if t.evicted: continue
       let key = (t.ns, t.pod)
       if key notin owner:
-        inc unmapped                       # the pod is gone: its workload is not known, and is never guessed from the name
+        inc unmapped # the pod is gone: its workload is not known, and is never guessed from the name
         continue
       let w = owner[key]
       let loaded = floors.find(w)
@@ -84,14 +84,14 @@ proc loadRecommendations*(fetch: Fetch, topo: Topology, o: RecoOptions, now: int
       var denied, conflicts, failed, refused = 0
       var lastDetail = ""
       for name, entry in raisedBy:
-        if denied > 0: break                  # no right: the other writes would be refused the same way
+        if denied > 0: break # no right: the other writes would be refused the same way
         let evs = entry[1]
         let r = store.update(entry[0], proc (d: var FloorDoc): bool = applyEvents(d, evs, o.settings, now) > 0)
         case r.outcome
         of uoWritten:
           inc result.saved
           dec result.unsaved
-        of uoUnchanged: dec result.unsaved    # somebody else stored it already
+        of uoUnchanged: dec result.unsaved # somebody else stored it already
         of uoRefused: inc refused; lastDetail = r.detail
         of uoConflicts: inc conflicts
         of uoDenied: inc denied; lastDetail = r.detail

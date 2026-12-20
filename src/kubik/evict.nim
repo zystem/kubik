@@ -13,15 +13,15 @@ import ./[usage, floorclient, jsonsafe]
 
 type
   Outcome* = enum
-    eoEvicted       ## the API server accepted the eviction: the pod is being deleted
-    eoRefused       ## 429: a PodDisruptionBudget does not allow it now (or the API server limits the rate)
-    eoForbidden     ## 401/403: the credentials may not create `pods/eviction`
-    eoGone          ## the pod is not there any more
-    eoChanged       ## not the pod the user saw (other uid or node), or already terminating, or 409/422
-    eoFailed        ## anything else
+    eoEvicted   ## the API server accepted the eviction: the pod is being deleted
+    eoRefused   ## 429: a PodDisruptionBudget does not allow it now (or the API server limits the rate)
+    eoForbidden ## 401/403: the credentials may not create `pods/eviction`
+    eoGone      ## the pod is not there any more
+    eoChanged   ## not the pod the user saw (other uid or node), or already terminating, or 409/422
+    eoFailed    ## anything else
   EvictResult* = object
     outcome*: Outcome
-    message*: string          ## one line for the status line
+    message*: string ## one line for the status line
 
 proc nameOk(s: string): bool =
   ## Namespaces and pod names are DNS names; anything else never goes into a path.

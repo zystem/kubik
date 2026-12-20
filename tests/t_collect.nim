@@ -40,7 +40,7 @@ suite "one pod":
     let c = buildInputs(t, stats, noFloors, window)
     check c.items.len == 2
     check c.notes.len == 0
-    let app = c.items[0]                          # sorted: app, side
+    let app = c.items[0] # sorted: app, side
     check app.workload == WorkloadRef(namespace: "shop", kind: "Deployment", name: "cart")
     check app.container == "app" and app.replicas == 1 and not app.sidecar
     let i = app.input
@@ -84,7 +84,7 @@ suite "replicas":
     check c.items.len == 1
     let g = c.items[0]
     check g.replicas == 3
-    check g.input.id.pod == "web-b"                       # the longest history
+    check g.input.id.pod == "web-b" # the longest history
     check g.input.historySeconds == 10 * day and g.input.coverage == 0.97
     check g.input.cpuQuantile == 0.7 and g.input.cpuPeak == 1.5 and g.input.memPeak == 700 * MiB
     check g.input.hasThrottle and g.input.throttleRatio == 0.2
@@ -114,8 +114,8 @@ suite "floors and HPAs":
     let other = pod("shop", "x-1", "Deployment", "x", spec)
     let c = buildInputs(topo(@[pod("shop", "cart-1", "Deployment", "cart", spec), other]),
                         initTable[PodRef, ContainerStats](), f, window)
-    check c.items[0].input.floorUnreadable          # cart
-    check not c.items[1].input.floorUnreadable      # x
+    check c.items[0].input.floorUnreadable # cart
+    check not c.items[1].input.floorUnreadable # x
 
   test "a failed listing makes every floor unreadable, with a note":
     let f = ListResult(error: "listing: HTTP 403")

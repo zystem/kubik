@@ -16,13 +16,13 @@ import ./jsonsafe
 
 const
   SchemaVersion* = 1
-  MaxDocBytes* = 256 * 1024         ## a guard: the ConfigMap limit is 1 MiB
+  MaxDocBytes* = 256 * 1024 ## a guard: the ConfigMap limit is 1 MiB
   DataKey* = "floor.json"
   NamePrefix* = "oomfloor-"
 
 type
   FloorError* = object of CatchableError
-  FloorSchemaError* = object of FloorError   ## a `schema` that this kubik does not know
+  FloorSchemaError* = object of FloorError ## a `schema` that this kubik does not know
 
   FloorSource* = enum
     fsOom = "oom", fsButton = "button", fsQuiet = "quiet"
@@ -31,10 +31,10 @@ type
     dkNewVersion = "new-version-seen"
 
   Settings* = object
-    margin*: float = 1.2                 ## the factor over a limit or a working set
-    marginMinBytes*: int64 = 100 * 1024 * 1024   ## and at least this much over it
+    margin*: float = 1.2                       ## the factor over a limit or a working set
+    marginMinBytes*: int64 = 100 * 1024 * 1024 ## and at least this much over it
     quietDays*: int = 30
-    minCoverage*: float = 0.8            ## share of the quiet period that was observed
+    minCoverage*: float = 0.8                  ## share of the quiet period that was observed
     logMax*: int = 50
 
   WorkloadRef* = object
@@ -42,15 +42,15 @@ type
 
   Decision* = object
     at*: int64
-    by*: string                          ## "kubik", or the name of the user
+    by*: string ## "kubik", or the name of the user
     kind*: DecisionKind
     oldBytes*, newBytes*: int64
     reason*: string
 
   Evidence* = object
-    eventUid*: string                    ## the uid of the pod that was killed
+    eventUid*: string             ## the uid of the pod that was killed
     eventLastAt*: int64
-    memLimit*, workingSet*: int64        ## 0 = not known
+    memLimit*, workingSet*: int64 ## 0 = not known
     margin*: float
     marginMinBytes*: int64
 
@@ -59,10 +59,10 @@ type
     setAt*: int64
     source*: FloorSource
     evidence*: Evidence
-    image*: string                       ## the image when the floor was set
-    seenImage*: string                   ## the newest image already reported as new
-    appliedUntil*: int64                 ## `lastAt` of the newest event applied
-    appliedUids*: seq[string]            ## uids applied with `lastAt == appliedUntil`
+    image*: string            ## the image when the floor was set
+    seenImage*: string        ## the newest image already reported as new
+    appliedUntil*: int64      ## `lastAt` of the newest event applied
+    appliedUids*: seq[string] ## uids applied with `lastAt == appliedUntil`
     log*: seq[Decision]
 
   FloorDoc* = object
@@ -70,23 +70,23 @@ type
     workload*: WorkloadRef
     containers*: OrderedTable[string, ContainerFloor]
 
-  OomEvent* = object                     ## one record of ringstore `events`
-    kind*, reason*: string               ## "terminated" / "evicted"; "OOMKilled", ...
+  OomEvent* = object              ## one record of ringstore `events`
+    kind*, reason*: string        ## "terminated" / "evicted"; "OOMKilled", ...
     container*, uid*: string
     lastAt*: int64
-    memLimit*, workingSet*: int64        ## 0 = "-" (none)
+    memLimit*, workingSet*: int64 ## 0 = "-" (none)
 
   ApplyResult* = enum
-    arIgnored      ## not a cgroup OOM (an eviction, another reason)
-    arNoData       ## an OOM with neither a limit nor a working set: no floor can be computed
-    arStale        ## already applied (or older than what was applied)
-    arAdvanced     ## applied; the floor did not change
-    arRaised       ## applied; the floor went up
+    arIgnored  ## not a cgroup OOM (an eviction, another reason)
+    arNoData   ## an OOM with neither a limit nor a working set: no floor can be computed
+    arStale    ## already applied (or older than what was applied)
+    arAdvanced ## applied; the floor did not change
+    arRaised   ## applied; the floor went up
 
   QuietEvidence* = object
-    maxWorkingSet*: int64                ## the largest working set of the period
-    reachedFloor*: bool                  ## some sample reached the floor
-    coverage*: float                     ## observed share of the period, 0..1
+    maxWorkingSet*: int64 ## the largest working set of the period
+    reachedFloor*: bool   ## some sample reached the floor
+    coverage*: float      ## observed share of the period, 0..1
 
   QuietResult* = enum
     qrNoFloor, qrTooSoon, qrReached, qrNoEvidence, qrNotLower, qrLowered

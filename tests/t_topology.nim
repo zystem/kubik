@@ -58,18 +58,18 @@ suite "topology":
     check t.nodes[0].taints == @[Taint(key: "dedicated", value: "db", effect: "NoSchedule")]
     check t.nodes[0].labels["topology.kubernetes.io/zone"] == "a"
     check not t.nodes[1].ready and t.nodes[1].unschedulable
-    check t.pods.len == 3                       # "done" is Succeeded
+    check t.pods.len == 3 # "done" is Succeeded
     let web = t.pods[0]
     check web.id == PodRef(ns: "app", pod: "web-7d9f8c6b5-x1") and web.node == "n1"
     check web.ownerKind == "Deployment" and web.ownerName == "web"
     check web.priority == 100 and web.nodeSelector["disk"] == "ssd" and web.labels["app"] == "web"
     check web.tolerations.len == 2 and web.tolerations[1].op == "Exists"
-    check abs(web.cpuReq - 1.0) < 1e-9          # the init container is larger than 250m + 100m
+    check abs(web.cpuReq - 1.0) < 1e-9 # the init container is larger than 250m + 100m
     check abs(web.memReq - 128.0 * 1048576) < 1
     check abs(web.cpuLim - 0.7) < 1e-9
-    check abs(web.memLim - 320.0 * 1048576) < 1   # 256Mi + 64Mi: every container has a limit
+    check abs(web.memLim - 320.0 * 1048576) < 1 # 256Mi + 64Mi: every container has a limit
     check not web.mirror
-    check t.pods[2].cpuLim == 0.0 and t.pods[2].memLim == 0.0   # no limits at all
+    check t.pods[2].cpuLim == 0.0 and t.pods[2].memLim == 0.0 # no limits at all
     check t.pods[1].mirror and t.pods[1].ownerKind == "DaemonSet"
     check t.pods[2].node == "" and t.pods[2].ownerKind == "Pod" and t.pods[2].ownerName == "lonely"
 
@@ -92,7 +92,7 @@ suite "effective requests":
       "initContainers":[
         {"name":"side","restartPolicy":"Always","resources":{"requests":{"cpu":"200m"}}},
         {"name":"mig","resources":{"requests":{"cpu":"1"}}}]}""")
-    check abs(p.cpuReq - 1.2) < 1e-9            # 1 + the sidecar 0.2 beats 0.1 + 0.2
+    check abs(p.cpuReq - 1.2) < 1e-9 # 1 + the sidecar 0.2 beats 0.1 + 0.2
 
   test "overhead is added, pod-level resources replace the sum":
     let o = podWith("""{"overhead":{"cpu":"250m","memory":"120Mi"},
@@ -142,7 +142,7 @@ suite "containers and HPAs":
         {"name":"mig","resources":{"requests":{"cpu":"2"}}}]},
       "status":{"containerStatuses":[{"name":"app","restartCount":7},{"name":"go","restartCount":0}],
                 "initContainerStatuses":[{"name":"side","restartCount":2},{"name":"mig","restartCount":0}]}}"""))
-    check p.containers.len == 3                       # mig ends: not a container to size
+    check p.containers.len == 3 # mig ends: not a container to size
     check p.containers[0].name == "side" and p.containers[0].sidecar and p.containers[0].restarts == 2
     let app = p.containers[1]
     check app.name == "app" and app.image == "reg/app:1" and not app.sidecar
@@ -162,10 +162,10 @@ suite "containers and HPAs":
       elif "continue=" in p: (200, podsPage2)
       else: (200, podsPage1))
     check t.hpasRead and t.hpas.len == 2
-    check t.hpas[0].cpu and not t.hpas[0].mem          # the Pods metric is not CPU
-    check t.hpas[1].mem and not t.hpas[1].cpu          # a ContainerResource counts
-    check hpaOf(t, t.pods[0]) == (cpu: true, mem: false)    # web, a Deployment
-    check hpaOf(t, t.pods[1]) == (cpu: false, mem: true)    # agent, a DaemonSet in kube-system
+    check t.hpas[0].cpu and not t.hpas[0].mem # the Pods metric is not CPU
+    check t.hpas[1].mem and not t.hpas[1].cpu # a ContainerResource counts
+    check hpaOf(t, t.pods[0]) == (cpu: true, mem: false) # web, a Deployment
+    check hpaOf(t, t.pods[1]) == (cpu: false, mem: true) # agent, a DaemonSet in kube-system
     check hpaOf(t, t.pods[2]) == (cpu: false, mem: false)
 
   test "when the HPAs cannot be listed, a note says so and nothing is guessed":
@@ -195,7 +195,7 @@ suite "disruption budgets and volumes":
     p.id.ns = "app"
     p.labels.del "app"
     check not d.selects(p)
-    check parsePdb(parseJson("""{"metadata":{"name":"all","namespace":"app"},"spec":{"selector":{}},"status":{}}""")).selects(p)   # an empty selector selects every pod
+    check parsePdb(parseJson("""{"metadata":{"name":"all","namespace":"app"},"spec":{"selector":{}},"status":{}}""")).selects(p) # an empty selector selects every pod
     check not parsePdb(parseJson("""{"metadata":{"name":"w","namespace":"app"},"spec":{"selector":{"matchExpressions":[{"key":"a","operator":"Weird"}]}}}""")).selects(p)
 
   test "volumes: emptyDir and hostPath are local storage; claims are named":

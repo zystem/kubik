@@ -18,12 +18,12 @@ type
   WorkloadContainer* = object
     workload*: WorkloadRef
     container*: string
-    replicas*: int                       ## live pods that were merged
+    replicas*: int         ## live pods that were merged
     sidecar*: bool
-    input*: ContainerInput               ## `input.id` is the representative pod
+    input*: ContainerInput ## `input.id` is the representative pod
   Collected* = object
     items*: seq[WorkloadContainer]
-    notes*: seq[string]                  ## what the user must know about the data (unreadable sources, skipped pods)
+    notes*: seq[string] ## what the user must know about the data (unreadable sources, skipped pods)
 
 proc merge(into: var ContainerInput, other: ContainerInput) =
   into.cpuQuantile = max(into.cpuQuantile, other.cpuQuantile)

@@ -17,6 +17,7 @@ The kind of each page (Diátaxis): tutorial, how-to, reference, explanation.
 | [design-oom-floor-store.md](design-oom-floor-store.md) | explanation | the store of OOM floors |
 | [research-recommendations.md](research-recommendations.md), [recommendation-data-audit.md](recommendation-data-audit.md) | explanation | working notes and an audit |
 | [roadmap.md](roadmap.md) | explanation | the next twelve months |
+| [coverage.md](coverage.md) | reference and record | what the coverage number means and its value |
 | [fuzzing.md](fuzzing.md) | how-to and reference | the fuzz targets |
 | [releasing.md](releasing.md) | how-to and reference | verify a release, how one is made |
 | [scorecard.md](scorecard.md) | explanation and record | the OpenSSF Scorecard |

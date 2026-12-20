@@ -16,7 +16,7 @@ proc fake(): Fetch =
     elif "pmem" in p: (200, "100 1000\n110 2000\n")
     elif "cmem%09n1%09app%09web-0%09app" in p: (200, "100 900\n110 620\n")
     elif "cmem%09n1%09app%09web-0%09side" in p: (200, "100 100\n110 90\n")
-    elif "ccpu%09n1%09app%09web-0%09app" in p: (200, "100 10\n110 15\n120 2\n130 4\n")   # a restart at 120
+    elif "ccpu%09n1%09app%09web-0%09app" in p: (200, "100 10\n110 15\n120 2\n130 4\n") # a restart at 120
     elif "ccpu%09n1%09app%09web-0%09side" in p: (200, "100 1\n110 2\n")
     else: (404, "no")
 
@@ -53,13 +53,13 @@ suite "ringstore source":
     check s.len == 3
     check s[0].id.container == "app" and s[0].points == @[(t: 100'i64, v: 900.0), (t: 110'i64, v: 620.0)]
     check s[1].id.container == "side" and s[1].points[0].v == 100.0
-    check s[2].id.container == "" and s[2].points[1].v == 2000.0       # the pod's own series, not a sum
+    check s[2].id.container == "" and s[2].points[1].v == 2000.0 # the pod's own series, not a sum
 
   test "CPU rates are computed per container and skip a restart":
     paths.setLen 0
     let s = newRingstoreSource(fake(), Usage()).history(HistoryQuery(metric: mCpu, fromT: 0, toT: 200, step: 10,
       pods: @[PodRef(ns: "app", pod: "web-0", container: "app"), PodRef(ns: "app", pod: "web-0", container: "side")]))
-    check s[0].points == @[(t: 110'i64, v: 0.5), (t: 130'i64, v: 0.2)]    # 120 is the reset: no point across it
+    check s[0].points == @[(t: 110'i64, v: 0.5), (t: 130'i64, v: 0.2)] # 120 is the reset: no point across it
     check s[1].points == @[(t: 110'i64, v: 0.1)]
 
   test "errors":

@@ -5,12 +5,12 @@
 import ./floorstore
 
 type
-  Termination* = object          ## one record of the log of terminations or evictions
+  Termination* = object                        ## one record of the log of terminations or evictions
     ns*, pod*, container*, reason*, uid*, qos*, node*: string
     exitCode*: int
     lastAt*, firstAt*: int64
     count*, missed*, restartCount*: int
-    workingSet*, memLimit*, memRequest*: int64   ## 0 = none (the record has none)
+    workingSet*, memLimit*, memRequest*: int64 ## 0 = none (the record has none)
     evicted*: bool
 
 proc toOomEvent*(t: Termination): OomEvent =

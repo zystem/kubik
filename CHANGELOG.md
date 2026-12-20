@@ -5,6 +5,7 @@ version are its section below.
 
 ## Unreleased
 
+- The code is formatted by `nimpretty` and the format is a check (`tools/style.py`); statement coverage is measured (`tools/coverage.py`, 93.6 % on 2026-12-20) with a floor of 90 %.
 - Releases carry an SBOM (`kubik.spdx.json`, SPDX 2.3) with its own attestation.
 - Every commit of a pull request needs a DCO sign-off (`git commit -s`); the check is the workflow `dco`.
 

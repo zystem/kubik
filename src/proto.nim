@@ -27,12 +27,12 @@ proc fakePods(total: float): seq[Pod] =
     let v = 0.02 + rnd() * rnd()
     result.add Pod(name: names[i mod names.len] & "-" & $(i + 1), value: v, fill: rnd(), evict: i mod 7 == 3)
     sum += v
-  for p in result.mitems: p.value = p.value / sum * total     # fill `total` of the node
-  for i in 0 ..< result.len:                                  # biggest first
+  for p in result.mitems: p.value = p.value / sum * total # fill `total` of the node
+  for i in 0 ..< result.len: # biggest first
     for j in i + 1 ..< result.len:
       if result[j].value > result[i].value: swap(result[i], result[j])
 
-const restoreTerminal = "\e[0m\e[?25h\e[?1049l"   ## colours, cursor, main screen
+const restoreTerminal = "\e[0m\e[?25h\e[?1049l" ## colours, cursor, main screen
 
 proc restoreAndQuit(sig: cint) {.noconv.} =
   ## Only calls that are safe in a signal handler: one write, then _exit.
@@ -50,13 +50,13 @@ proc main() =
   let nodes = 3
   # per node: a title line, a CPU strip, a memory strip, an empty line
   if rows == 0: rows = max(1, (termRows - 2 - nodes * 2) div (nodes * 2))
-  let width = cols - gutter              # cells of one line of a strip
+  let width = cols - gutter # cells of one line of a strip
   var data: seq[NodeData]
   for n in 0 ..< nodes:
     var used: array[2, float]
     var pods: array[2, seq[Pod]]
     for what in 0 .. 1:
-      let share = 0.45 + rnd() * 0.45      # used share of the node
+      let share = 0.45 + rnd() * 0.45 # used share of the node
       pods[what] = fakePods(share)
       for p in pods[what]: used[what] += p.value
     data.add newNodeData("node-" & $(n + 1), used, pods, [1.0, 1.0], width, rows)
@@ -76,7 +76,7 @@ proc main() =
                  ", strips of ", rows, " lines. Blinking: the descheduler would evict. Enter to leave.\e[0m"
     stdout.flushFile()
     var fds = TPollfd(fd: 0, events: POLLIN)
-    if poll(addr fds, 1, 500) > 0: break     # a key or end of input
+    if poll(addr fds, 1, 500) > 0: break # a key or end of input
     phase = not phase
   discard stdin.readLine()
 

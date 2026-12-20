@@ -14,67 +14,67 @@ const
 
 type
   CpuLimitPolicy* = enum
-    clNone     ## recommend no CPU limit (the default: a limit does not reduce throttling)
-    clKeep     ## keep a limit that is set, and raise it when the container is throttled
+    clNone ## recommend no CPU limit (the default: a limit does not reduce throttling)
+    clKeep ## keep a limit that is set, and raise it when the container is throttled
   MemLimitPolicy* = enum
-    mlEqualRequest   ## memory limit = memory request (memory cannot be compressed)
-    mlKeep           ## keep the limit; raise it only when the request would pass it
+    mlEqualRequest ## memory limit = memory request (memory cannot be compressed)
+    mlKeep         ## keep the limit; raise it only when the request would pass it
 
   Policy* = object
-    cpuQuantile*: float = 0.95          ## the caller reads this quantile; here for the reasons
+    cpuQuantile*: float = 0.95       ## the caller reads this quantile; here for the reasons
     cpuMargin*: float = 1.1
     memBuffer*: float = 1.15
-    minCpu*: float = 0.01               ## cores
+    minCpu*: float = 0.01            ## cores
     minMem*: int64 = 32 * MiB
     minHistorySeconds*: int = 7 * 86400
     minCoverage*: float = 0.8
-    deadband*: float = 0.10             ## a change smaller than this share is "keep"
+    deadband*: float = 0.10          ## a change smaller than this share is "keep"
     cpuLimit*: CpuLimitPolicy = clNone
     memLimit*: MemLimitPolicy = mlEqualRequest
-    throttleThreshold*: float = 0.05    ## share of throttled periods
-    psiThreshold*: float = 0.05         ## seconds waiting for CPU per second
+    throttleThreshold*: float = 0.05 ## share of throttled periods
+    psiThreshold*: float = 0.05      ## seconds waiting for CPU per second
     crashLoopRestarts*: int = 5
-    largeDrop*: float = 0.25            ## below this share of the current value: say so
+    largeDrop*: float = 0.25         ## below this share of the current value: say so
 
   ContainerInput* = object
-    id*: PodRef                         ## namespace, pod, container
-    cpuReq*, cpuLim*: float             ## cores; 0 = not set
-    memReq*, memLim*: int64             ## bytes; 0 = not set
-    historySeconds*: int                ## how long data of this container exists (0 = none)
-    coverage*: float                    ## seen share of the samples that the window should hold, 0..1
-    windowSeconds*: int                 ## the window the numbers below were read over
+    id*: PodRef                   ## namespace, pod, container
+    cpuReq*, cpuLim*: float       ## cores; 0 = not set
+    memReq*, memLim*: int64       ## bytes; 0 = not set
+    historySeconds*: int          ## how long data of this container exists (0 = none)
+    coverage*: float              ## seen share of the samples that the window should hold, 0..1
+    windowSeconds*: int           ## the window the numbers below were read over
     hasCpu*: bool
-    cpuQuantile*, cpuPeak*: float       ## cores
+    cpuQuantile*, cpuPeak*: float ## cores
     hasMem*: bool
-    memPeak*: int64                     ## bytes: the largest working set of the window
+    memPeak*: int64               ## bytes: the largest working set of the window
     hasThrottle*: bool
-    throttleRatio*: float               ## the worst share of throttled periods, 0..1
+    throttleRatio*: float         ## the worst share of throttled periods, 0..1
     hasPsi*: bool
-    psiCpuWaiting*: float               ## seconds waiting for CPU per second
-    restarts*: int                      ## in the window
-    floor*: int64                       ## the OOM floor (0 = none)
-    floorUnreadable*: bool              ## the store of floors could not be read
-    hpaCpu*, hpaMem*: bool              ## an HPA scales on this resource
-    hpaUnknown*: bool                   ## the HPAs could not be listed: nobody knows if one scales on CPU
-    runtimeNote*: string                ## e.g. "JVM: change -Xmx with the limit"
+    psiCpuWaiting*: float         ## seconds waiting for CPU per second
+    restarts*: int                ## in the window
+    floor*: int64                 ## the OOM floor (0 = none)
+    floorUnreadable*: bool        ## the store of floors could not be read
+    hpaCpu*, hpaMem*: bool        ## an HPA scales on this resource
+    hpaUnknown*: bool             ## the HPAs could not be listed: nobody knows if one scales on CPU
+    runtimeNote*: string          ## e.g. "JVM: change -Xmx with the limit"
 
   Verdict* = enum
-    vKeep      ## close enough, or nothing to change
+    vKeep     ## close enough, or nothing to change
     vRaise
     vLower
-    vSet       ## there is no value now and one is recommended
-    vUnset     ## remove the value
-    vWithheld  ## no number: the reasons say why
+    vSet      ## there is no value now and one is recommended
+    vUnset    ## remove the value
+    vWithheld ## no number: the reasons say why
 
   Advice* = object
-    value*: float                       ## cores or bytes; meaningless for vWithheld and vUnset
+    value*: float ## cores or bytes; meaningless for vWithheld and vUnset
     verdict*: Verdict
     why*: seq[string]
 
   Recommendation* = object
     id*: PodRef
     cpuReq*, cpuLim*, memReq*, memLim*: Advice
-    warnings*: seq[string]              ## effects the user must see (QoS, large drops, runtimes)
+    warnings*: seq[string] ## effects the user must see (QoS, large drops, runtimes)
 
 # ---- words ----
 
@@ -90,7 +90,7 @@ proc fmtMem*(b: float): string =
 
 proc days(seconds: int): string = formatFloat(float(seconds) / 86400.0, ffDecimal, 1) & " d"
 
-proc roundUpCpu(c: float): float = ceil(c * 100.0 - 1e-9) / 100.0     # 10m steps
+proc roundUpCpu(c: float): float = ceil(c * 100.0 - 1e-9) / 100.0 # 10m steps
 proc roundUpMem(b: float): float = float(((int64(ceil(b)) + MiB - 1) div MiB) * MiB)
 
 proc withheld(why: varargs[string]): Advice = Advice(verdict: vWithheld, why: @why)

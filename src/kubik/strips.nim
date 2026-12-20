@@ -9,9 +9,9 @@ type
   Rgb* = array[3, uint8]
   Pod* = object
     name*: string
-    value*: float         ## CPU in cores or memory in bytes: any unit, as long as `capacity` has the same
-    fill*: float          ## use / request, 0..1
-    evict*: bool          ## the descheduler would evict it: blinks
+    value*: float ## CPU in cores or memory in bytes: any unit, as long as `capacity` has the same
+    fill*: float  ## use / request, 0..1
+    evict*: bool  ## the descheduler would evict it: blinks
 
 proc heat*(f: float): Rgb =
   ## green (low) -> yellow -> red (high)
@@ -20,10 +20,10 @@ proc heat*(f: float): Rgb =
   let g = if t < 0.5: 1.0 else: (1.0 - t) * 2
   [uint8(40 + 190 * r), uint8(40 + 170 * g), uint8(60)]
 
-const veil* = "\e[48;2;46;46;52m"   ## free capacity: one grey everywhere, lighter than the black background
+const veil* = "\e[48;2;46;46;52m" ## free capacity: one grey everywhere, lighter than the black background
 
 type Cell* = object
-  pod*: int               ## index of the pod, -1 = free capacity
+  pod*: int ## index of the pod, -1 = free capacity
   ch*: char
 
 proc strip*(pods: seq[Pod], capacity: float, cells, width: int): seq[Cell] =
@@ -34,7 +34,7 @@ proc strip*(pods: seq[Pod], capacity: float, cells, width: int): seq[Cell] =
   result = newSeq[Cell](cells)
   for c in result.mitems: c = Cell(pod: -1, ch: ' ')
   var pos = 0
-  var carry = 0.0            ## rounding error, so the sum of strips stays honest
+  var carry = 0.0 ## rounding error, so the sum of strips stays honest
   for i, p in pods:
     let exact = p.value / capacity * float(cells) + carry
     var n = max(1, int(exact + 0.5))
@@ -116,9 +116,9 @@ proc colorsFor*(cs: seq[Cell], npods, width: int, prev: seq[Cell], prevCols: seq
     done[i] = true
 
 const
-  alarm*: Rgb = [215'u8, 35'u8, 35'u8]   ## the colour a blinking strip swaps to
-  nameWidth* = 12                        ## "node-1" and a gap; the gauges start here
-  gutter* = 4                            ## "CPU " / "RAM " on the left
+  alarm*: Rgb = [215'u8, 35'u8, 35'u8] ## the colour a blinking strip swaps to
+  nameWidth* = 12                      ## "node-1" and a gap; the gauges start here
+  gutter* = 4                          ## "CPU " / "RAM " on the left
 
 proc gauge*(label: string, frac: float, width: int, plain: bool): string =
   ## A bar of `width` cells, filled to `frac`, with "CPU 67%" written into it.
@@ -137,7 +137,7 @@ proc gauge*(label: string, frac: float, width: int, plain: bool): string =
 
 type NodeData* = object
   name*: string
-  used*: array[2, float]                 ## 0 = CPU, 1 = memory: used share of the node, 0..1
+  used*: array[2, float] ## 0 = CPU, 1 = memory: used share of the node, 0..1
   pods*: array[2, seq[Pod]]
   cs*: array[2, seq[Cell]]
   colors*: array[2, seq[Rgb]]
@@ -155,7 +155,7 @@ proc newNodeData*(name: string, used: array[2, float], pods: array[2, seq[Pod]],
 proc renderNode*(d: NodeData, cols, width, rows: int, blink, plain: bool, nameW = nameWidth): seq[string] =
   ## A title line with two gauges, then the CPU strip and the memory strip, then an empty line.
   let barsWidth = cols - nameW
-  let cpuW = (barsWidth - 1) div 2        # half and half, one cell between
+  let cpuW = (barsWidth - 1) div 2 # half and half, one cell between
   let ramW = barsWidth - 1 - cpuW
   let shown = if d.name.len > nameW - 1: d.name[0 ..< nameW - 1] else: d.name
   result.add (if plain: shown else: "\e[38;2;230;230;230m" & shown & "\e[0m") &

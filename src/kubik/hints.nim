@@ -21,19 +21,19 @@ import ./[usage, topology]
 
 type
   HintPolicy* = object
-    high*: array[2, float] = [0.80, 0.80]    ## CPU and memory use of a node at or above which it is hot
-    ceiling*: float = 0.70                   ## a target stays at or below this after the move
+    high*: array[2, float] = [0.80, 0.80] ## CPU and memory use of a node at or above which it is hot
+    ceiling*: float = 0.70                ## a target stays at or below this after the move
     maxPerNode*: int = 5
-    criticalPriority*: int = 2000000000      ## system-cluster-critical and above are never moved
+    criticalPriority*: int = 2000000000   ## system-cluster-critical and above are never moved
   Advice* = enum
-    haAdvised, haCaution                     ## a caution is listed, but the pod does not blink
+    haAdvised, haCaution ## a caution is listed, but the pod does not blink
   Hint* = object
     pod*: PodRef
     node*, target*: string
-    owner*: string                           ## "Deployment/web"
-    resource*: string                        ## "CPU" or "memory": what is too high on the node
-    amount*: float                           ## what the pod uses of it (cores or bytes)
-    before*, after*: float                   ## the use of that resource on the node, a share of it
+    owner*: string         ## "Deployment/web"
+    resource*: string      ## "CPU" or "memory": what is too high on the node
+    amount*: float         ## what the pod uses of it (cores or bytes)
+    before*, after*: float ## the use of that resource on the node, a share of it
     advice*: Advice
     why*: seq[string]
     cautions*: seq[string]
@@ -47,7 +47,7 @@ const notCheckedList = ["node affinity", "pod affinity and anti-affinity", "topo
 
 type NodeState = object
   info: NodeInfo
-  used: array[2, float]                      ## the use of the pods that have a number
+  used: array[2, float] ## the use of the pods that have a number
   requests: array[2, float]
   pods: int
   incomplete: bool
