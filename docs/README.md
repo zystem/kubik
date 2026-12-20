@@ -11,6 +11,8 @@ The kind of each page (Diátaxis): tutorial, how-to, reference, explanation.
 | [security.md](security.md) | reference | what to expect of kubik's security |
 | [threat-model.md](threat-model.md) | explanation | the threats, the mitigations and what is not covered |
 | [dependencies.md](dependencies.md) | reference | how dependencies are chosen, obtained and tracked |
+| [secrets-policy.md](secrets-policy.md) | reference | which secrets exist, how they are stored, used and rotated |
+| [vulnerability-policy.md](vulnerability-policy.md) | reference | thresholds for dependency and code findings |
 | [architecture.md](architecture.md) | explanation | the parts and the data flow |
 | [design-oom-floor-store.md](design-oom-floor-store.md) | explanation | the store of OOM floors |
 | [research-recommendations.md](research-recommendations.md), [recommendation-data-audit.md](recommendation-data-audit.md) | explanation | working notes and an audit |
