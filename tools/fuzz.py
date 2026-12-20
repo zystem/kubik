@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and run the fuzz targets of kubik (clang + libFuzzer, through C).
 
-    python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR --junit FILE
+    python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR --cache DIR --junit FILE
 
 The contract that every runner (Buildbot, CiNim, the pull request job) calls:
   --seconds N   in all; divided equally among the targets
@@ -9,6 +9,9 @@ The contract that every runner (Buildbot, CiNim, the pull request job) calls:
                 empty, fuzzed in, and merged at the end (libFuzzer -merge=1)
   --crashes DIR DIR/<target>/ gets each failing input; those saved by earlier runs and the
                 repository's corpus are replayed first
+  --cache DIR   a folder that outlives the run but may be wiped at any time: the pinned packages
+                (fetched before the fuzzing) and the compiler's cache go here and nowhere else
+                (default build/); a wiped cache only makes the next run slower
   --junit FILE  one case for each target, with the properties seconds_requested,
                 seconds_measured (timed around the fuzzer), execs, corpus_files
 Exit 0 only when no target failed and each one measured at least 90 % of its seconds.
@@ -45,6 +48,7 @@ if SANITIZERS not in ("address", "undefined", "address,undefined"):
 RSS_LIMIT_MB = 2048
 MIN_SHARE = 0.9            # a target must have measured this share of its seconds
 INPUT_TIMEOUT = 10          # seconds for one input
+CACHE = BUILD            # --cache: the pinned packages and the nimcache of each target
 DEPS = ["yyjson"]     # what the targets import besides src/ (the JSON reader)
 
 
@@ -58,9 +62,9 @@ def build(name: str, nim: str) -> Path:
            "-d:useMalloc", "-d:release", f"--path:{ROOT / 'src'}",
            f"--passC:-fsanitize=fuzzer-no-link,{SANITIZERS}", "--passC:-fno-sanitize-recover=all", "--passC:-g",
            f"--passL:-fsanitize=fuzzer,{SANITIZERS}",
-           f"--nimcache:{BUILD / 'nimcache' / name}", f"-o:{exe}", str(ROOT / "fuzz" / f"{name}.nim")]
+           f"--nimcache:{CACHE / 'nimcache' / SANITIZERS / name}", f"-o:{exe}", str(ROOT / "fuzz" / f"{name}.nim")]
     for d in DEPS:
-        cmd.insert(-1, f"--path:{BUILD / 'deps' / d / 'src'}")
+        cmd.insert(-1, f"--path:{CACHE / 'deps' / d / 'src'}")
     print("+", " ".join(cmd), flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run(cmd, check=True)
@@ -79,7 +83,7 @@ def fetch_deps() -> None:
     ci = load_ci()
     for name, repo, commit, _ in ci.DEPS:
         if name in DEPS:
-            ci.fetch_git(BUILD / "deps" / name, repo, commit)
+            ci.fetch_git(CACHE / "deps" / name, repo, commit)
 
 
 def install_nim(dest: Path) -> str:
@@ -212,6 +216,7 @@ def main() -> int:
     ap.add_argument("--seconds", type=int, default=60, help="in all: divided among the targets")
     ap.add_argument("--corpus", type=Path, default=OUT / "corpus", help="kept between runs: DIR/<target>/, seeded from fuzz/corpus/ when empty, merged at the end")
     ap.add_argument("--crashes", type=Path, default=OUT / "crashes", help="DIR/<target>/: the crashes found, replayed first by the next run")
+    ap.add_argument("--cache", type=Path, default=BUILD, help="kept between runs, may be wiped: pinned packages and compiler cache")
     ap.add_argument("--junit", type=Path, default=BUILD / "fuzz.xml")
     ap.add_argument("--targets", default="")
     ap.add_argument("--build-only", action="store_true")
@@ -220,6 +225,8 @@ def main() -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--install-only", action="store_true", help="install Nim (--install-nim), fetch the packages and stop")
     a = ap.parse_args()
+    global CACHE
+    CACHE = a.cache.resolve()
     nim = install_nim(a.install_nim) if a.install_nim else a.nim
     fetch_deps()      # the only use of the network: the pinned yyjson, before the fuzzing
     if a.install_only:
