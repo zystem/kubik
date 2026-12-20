@@ -16,7 +16,7 @@ Kind: explanation. Written 2026-12-17; covers the next twelve months. A plan, no
 - Other strategies of the descheduler (duplicates, many restarts, pod lifetime, failed pods, affinity violations) and flags
   for the thresholds of the hints.
 - Hints from requests against use, for a node that is overcommitted but not busy yet.
-- A second person with access to the repository, and a second reviewer (see [GOVERNANCE.md](../GOVERNANCE.md)).
+- A second reviewer for every change, and a second owner (an organisation); the second maintainer with write access exists (see [GOVERNANCE.md](../GOVERNANCE.md)).
 
 ## Not planned
 

@@ -70,4 +70,6 @@ To repeat a build: `python3 -I tools/release.py build --out DIR --commit <tag>`,
 in the runner's temporary folder), and a build of the same commit on the maintainer's machine gave a different program
 (checked 2026-12-19: the archive of the release has SHA-256 `4f96a73f…`, the local rebuild `f157cba4…`; 338 bytes of the
 program differ, in the places where the paths of the build show). Its provenance is valid: it says which workflow and
-commit built it. A repeatable release is the next one. Not run: a repeat of the next release on another machine.
+commit built it.
+
+**Version 0.1.1 is repeatable.** Checked 2026-12-20 on the maintainer's machine, which is not the runner: `python3 -I tools/release.py build --out DIR --commit v0.1.1` gave the archive `kubik-0.1.1-linux-amd64.tar.gz` with SHA-256 `ffa1e68dca6bc2b34268f6dd991525884a1605c38343c939399efe1de5c1c9b4`, the same as the release's `SHA256SUMS`. Not run: a repeat on a machine with another gcc, or on another day of a changed `ubuntu-24.04` image (the release notes name the gcc of the run).
