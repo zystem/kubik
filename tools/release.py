@@ -13,6 +13,9 @@
       Builds twice, from nothing each time, and fails unless both give the same
       SHA-256 for the program and for the archive.
 
+  (build also writes DIR/kubik.spdx.json: an SPDX 2.3 list of what the program is built from, with the
+   pins of tools/ci.py; it is listed in SHA256SUMS)
+
   finish --dist DIR --bundle FILE --repo OWNER/NAME --notes FILE
       Copies the attestation bundle next to the archive as <archive>.intoto.jsonl, checks
       SHA256SUMS with hashlib, runs `gh attestation verify` on the archive, and appends the
@@ -30,6 +33,8 @@ Exit code 0 on success, 1 on a failed check or command. Needs git; python3 other
 import argparse
 import gzip
 import hashlib
+import datetime
+import json
 import importlib.util
 import io
 import re
@@ -178,7 +183,62 @@ def build_once(commit, out):
     archive = out / f"{name}.tar.gz"
     make_archive(archive, name, {"kubik": (program, 0o755), "LICENSE": (src / "LICENSE", 0o644),
                                  "README.md": (src / "README.md", 0o644)}, epoch)
+    sbom = out / SBOM_NAME
+    sbom.write_text(json.dumps(sbom_for(ci, version, commit, epoch), indent=2, sort_keys=True) + "\n")
     return program, archive, version
+
+
+SPDX_PREDICATE = "https://spdx.dev/Document/v2.3"
+SBOM_NAME = "kubik.spdx.json"
+
+
+def spdx_id(name):
+    return "SPDXRef-" + re.sub(r"[^A-Za-z0-9.-]", "-", name)
+
+
+def make_sbom(version, commit, epoch, deps, nim_version, nim_sha256, nim_url, test_deps):
+    """An SPDX 2.3 document (a dict) for the release: kubik, the packages it is built from (commit pins),
+    the compiler that builds it, and the packages of the tests. Only what tools/ci.py pins: no licence
+    is claimed for a package (NOASSERTION), because none was looked up. The same input gives the same
+    document: the creation time is the time of the commit. deps and test_deps: (name, repo, commit)."""
+    created = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    top = spdx_id("kubik")
+    packages = [{
+        "SPDXID": top, "name": "kubik", "versionInfo": version,
+        "downloadLocation": f"git+https://github.com/zystem/kubik@{commit}",
+        "filesAnalyzed": False, "licenseConcluded": "MIT", "licenseDeclared": "MIT",
+        "copyrightText": "NOASSERTION", "supplier": "NOASSERTION",
+    }]
+    relationships = [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": top}]
+
+    def add(name, version_info, location, kind, checksum=None):
+        ref = spdx_id(name)
+        pkg = {"SPDXID": ref, "name": name, "versionInfo": version_info, "downloadLocation": location,
+               "filesAnalyzed": False, "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION",
+               "copyrightText": "NOASSERTION", "supplier": "NOASSERTION"}
+        if checksum:
+            pkg["checksums"] = [{"algorithm": "SHA256", "checksumValue": checksum}]
+        packages.append(pkg)
+        relationships.append({"spdxElementId": ref, "relationshipType": kind, "relatedSpdxElement": top})
+
+    for name, repo, sha in deps:
+        add(name, sha, f"git+{repo}@{sha}", "DEPENDENCY_OF")
+    add("nim", nim_version, nim_url, "BUILD_TOOL_OF", nim_sha256)
+    for name, repo, sha in test_deps:
+        add(name, sha, f"git+{repo}@{sha}", "TEST_DEPENDENCY_OF")
+    return {
+        "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
+        "name": f"kubik-{version}",
+        "documentNamespace": f"https://github.com/zystem/kubik/releases/sbom/{version}/{commit}",
+        "creationInfo": {"created": created, "creators": ["Tool: kubik tools/release.py"]},
+        "packages": packages, "relationships": relationships,
+    }
+
+
+def sbom_for(ci, version, commit, epoch):
+    deps = [(name, repo, sha) for name, repo, sha, _ in ci.DEPS]
+    return make_sbom(version, commit, epoch, deps, ci.NIM_VERSION, ci.NIM_SHA256, ci.NIM_URL,
+                     [("unittest2", ci.UNITTEST2_REPO, ci.UNITTEST2_COMMIT)])
 
 
 def archives(dist):
@@ -214,10 +274,11 @@ def cmd_finish(a):
     if problems:
         return 1
     subprocess.run(["gh", "attestation", "verify", str(archive), "--repo", a.repo], check=True)
+    subprocess.run(["gh", "attestation", "verify", str(archive), "--repo", a.repo, "--predicate-type", SPDX_PREDICATE], check=True)
     gcc = subprocess.run(["gcc", "--version"], capture_output=True, text=True).stdout.splitlines()
     with open(a.notes, "a") as f:
         f.write(f"\n## Files\n\nBuilt on `ubuntu-24.04` with Nim {ci.NIM_VERSION} and {gcc[0] if gcc else 'gcc (unknown)'}.\n"
-                f"Verify: `gh attestation verify {archive.name} --repo {a.repo}`, see docs/releasing.md.\n")
+                f"Verify: `gh attestation verify {archive.name} --repo {a.repo}`, see docs/releasing.md. The SBOM is {SBOM_NAME}.\n")
     print(f"release: {archive.name}: sums, bundle and provenance ok")
     return 0
 
@@ -233,8 +294,8 @@ def cmd_build(a):
     commit = resolve(a.commit)
     out = Path(a.out).resolve()
     program, archive, _ = build_once(commit, out)
-    (out / "SHA256SUMS").write_text(f"{sha256(archive)}  {archive.name}\n")
-    print(f"release: commit {commit}\nrelease: program {sha256(program)}\nrelease: {sha256(archive)}  {archive.name}")
+    (out / "SHA256SUMS").write_text(f"{sha256(archive)}  {archive.name}\n{sha256(out / SBOM_NAME)}  {SBOM_NAME}\n")
+    print(f"release: commit {commit}\nrelease: program {sha256(program)}\nrelease: {sha256(archive)}  {archive.name}\nrelease: {sha256(out / SBOM_NAME)}  {SBOM_NAME}")
     return 0
 
 
@@ -244,8 +305,8 @@ def cmd_same(a):
     scratch = WORK.parent / "kubik-release-same"
     for n in (1, 2):
         program, archive, _ = build_once(commit, scratch / str(n))
-        seen.append((sha256(program), sha256(archive)))
-        print(f"release: build {n}: program {seen[-1][0]}, archive {seen[-1][1]}")
+        seen.append((sha256(program), sha256(archive), sha256(scratch / str(n) / SBOM_NAME)))
+        print(f"release: build {n}: program {seen[-1][0]}, archive {seen[-1][1]}, sbom {seen[-1][2]}")
     shutil.rmtree(scratch, ignore_errors=True)
     if seen[0] != seen[1]:
         return fail("two builds of the same commit differ")

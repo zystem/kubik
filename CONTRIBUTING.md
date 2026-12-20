@@ -7,7 +7,7 @@ Written 2026-12-17. One person maintains kubik today; changes from anyone are we
 1. Open an issue for anything bigger than a typo, so that the idea can be talked over first.
 2. Make a branch from an up-to-date `main`, change the code, **add or change a test for the change** (a new function,
    setting, flag or message needs a test and its line in the page of `docs/` in the same pull request).
-3. Run the checks (below), open a pull request. Required checks for `main`: `test`, `fuzz`, `fuzz (address)`,
+3. Run the checks (below), sign off every commit (`git commit -s`), open a pull request. Required checks for `main`: `test`, `fuzz`, `fuzz (address)`,
    `fuzz (undefined)`. A pull request that fails one is not merged.
 
 ## Build and test
@@ -52,7 +52,11 @@ A security problem is not a defect report: see [SECURITY.md](SECURITY.md).
 
 ## Legal
 
-By sending a change you say you may license it under the MIT licence of the project. There is no DCO sign-off yet.
+By sending a change you say you may license it under the MIT licence of the project, and every commit of a pull
+request carries a sign-off of the [Developer Certificate of Origin](https://developercertificate.org/): the line
+`Signed-off-by: Your Name <you@example.com>`, added by `git commit -s`. The workflow `dco` (the shared one of
+`zystem/ci`) fails a pull request that has a commit without it; commits of bots are exempt. To add it to the commits you
+already made: `git rebase --signoff main`, then `git push --force-with-lease`.
 
 ## Security problems
 

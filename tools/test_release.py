@@ -6,6 +6,7 @@ import argparse
 import gzip
 import importlib.util
 import io
+import json
 import subprocess
 import sys
 import tarfile
@@ -117,6 +118,56 @@ class Sums(unittest.TestCase):
             (d / "kubik-2.tar.gz").write_bytes(b"y")
             with self.assertRaises(RuntimeError):
                 release.archives(d)
+
+
+class Sbom(unittest.TestCase):
+    DEPS = [("kubeclient", "https://example.invalid/kc", "a" * 40), ("yyjson", "https://example.invalid/yy", "b" * 40)]
+
+    def make(self, epoch=1_000_000_000):
+        return release.make_sbom("0.1.2", "c" * 40, epoch, self.DEPS, "2.4.0", "d" * 64,
+                                 "https://example.invalid/nim.tar.xz", [("unittest2", "https://example.invalid/u2", "e" * 40)])
+
+    def test_content(self):
+        doc = self.make()
+        self.assertEqual((doc["spdxVersion"], doc["SPDXID"], doc["dataLicense"]), ("SPDX-2.3", "SPDXRef-DOCUMENT", "CC0-1.0"))
+        self.assertEqual(doc["creationInfo"]["created"], "2001-09-09T01:46:40Z")      # the time of the commit
+        names = {p["name"]: p for p in doc["packages"]}
+        self.assertEqual(sorted(names), ["kubeclient", "kubik", "nim", "unittest2", "yyjson"])
+        self.assertEqual(names["kubik"]["versionInfo"], "0.1.2")
+        self.assertEqual(names["kubeclient"]["versionInfo"], "a" * 40)
+        self.assertEqual(names["kubeclient"]["downloadLocation"], "git+https://example.invalid/kc@" + "a" * 40)
+        self.assertEqual(names["nim"]["checksums"], [{"algorithm": "SHA256", "checksumValue": "d" * 64}])
+        self.assertEqual(names["yyjson"]["licenseConcluded"], "NOASSERTION")           # no licence is claimed that was not looked up
+        self.assertEqual(names["kubik"]["licenseConcluded"], "MIT")
+
+    def test_relationships_point_at_real_packages(self):
+        doc = self.make()
+        ids = {p["SPDXID"] for p in doc["packages"]} | {"SPDXRef-DOCUMENT"}
+        kinds = {}
+        for r in doc["relationships"]:
+            self.assertIn(r["spdxElementId"], ids)
+            self.assertIn(r["relatedSpdxElement"], ids)
+            kinds[r["spdxElementId"]] = r["relationshipType"]
+        self.assertEqual(kinds["SPDXRef-DOCUMENT"], "DESCRIBES")
+        self.assertEqual((kinds["SPDXRef-nim"], kinds["SPDXRef-unittest2"], kinds["SPDXRef-yyjson"]),
+                         ("BUILD_TOOL_OF", "TEST_DEPENDENCY_OF", "DEPENDENCY_OF"))
+        self.assertEqual(len({p["SPDXID"] for p in doc["packages"]}), len(doc["packages"]))
+
+    def test_same_input_same_document_and_a_pin_changes_it(self):
+        self.assertEqual(json.dumps(self.make(), sort_keys=True), json.dumps(self.make(), sort_keys=True))
+        other = release.make_sbom("0.1.2", "c" * 40, 1_000_000_000, [("kubeclient", "https://example.invalid/kc", "f" * 40)],
+                                  "2.4.0", "d" * 64, "u", [])
+        self.assertNotEqual(json.dumps(self.make(), sort_keys=True), json.dumps(other, sort_keys=True))
+
+    def test_the_real_pins_are_in_the_document(self):
+        ci = release.load_ci()
+        doc = release.sbom_for(ci, "0.1.2", "c" * 40, 1_000_000_000)
+        by_name = {p["name"]: p["versionInfo"] for p in doc["packages"]}
+        for name, _repo, sha, _src in ci.DEPS:
+            self.assertEqual(by_name[name], sha)
+        self.assertEqual(by_name["unittest2"], ci.UNITTEST2_COMMIT)
+        self.assertEqual(by_name["nim"], ci.NIM_VERSION)
+        self.assertEqual(release.spdx_id("a b/c"), "SPDXRef-a-b-c")
 
 
 class Check(unittest.TestCase):

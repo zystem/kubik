@@ -1,0 +1,13 @@
+name: dco
+
+# Every commit of a pull request carries the sign-off of the DCO (`git commit -s`). The
+# check is the shared workflow of zystem/ci, pinned by commit hash.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    uses: zystem/ci/.github/workflows/dco.yml@767c83721ab8e03fbd7f039a14110a2822a662c7 # v0.1.0
