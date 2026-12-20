@@ -3,11 +3,18 @@
 Versions follow `X.Y.Z`; before 1.0.0 anything may change between minor versions. The release notes of a
 version are its section below.
 
-## Unreleased
+## 0.1.2 - 2026-12-21
 
-- The code is formatted by `nimpretty` and the format is a check (`tools/style.py`); statement coverage is measured (`tools/coverage.py`, 93.6 % on 2026-12-20) with a floor of 90 %.
-- Releases carry an SBOM (`kubik.spdx.json`, SPDX 2.3) with its own attestation.
+The first release with an SBOM. No change of behaviour was made on purpose: the source was reformatted by `nimpretty`
+and the tests pass.
+
+- `kubik.spdx.json`: an SPDX 2.3 list of what the program is built from (kubik, the pinned packages by commit, the Nim
+  that builds it, the test package), with its own attestation. No licence is stated for the packages.
+- The code format is a check (`tools/style.py`); statement coverage is measured (`tools/coverage.py`, 93.6 % on 2026-12-20)
+  with a floor of 90 %.
 - Every commit of a pull request needs a DCO sign-off (`git commit -s`); the check is the workflow `dco`.
+- Documents: secrets policy, the policy on dependency and code findings, supported versions, threat model, dependencies.
+- Files: `kubik-0.1.2-linux-amd64.tar.gz`, its provenance (`.intoto.jsonl`), `kubik.spdx.json` and `SHA256SUMS`.
 
 ## 0.1.1 - 2026-12-19
 

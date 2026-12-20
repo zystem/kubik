@@ -1,5 +1,5 @@
 # Package
-version       = "0.1.1"
+version       = "0.1.2"
 author        = "Andrii Zagriadskyi"
 description   = "A terminal view of a Kubernetes cluster: CPU and memory of every pod as strips, with hints for the descheduler"
 license       = "MIT"
