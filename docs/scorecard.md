@@ -13,7 +13,7 @@ through the shared workflow: the first run on `main` after this change shows whe
 |---|---|---|
 | Binary-Artifacts, Dangerous-Workflow, Fuzzing, License, Pinned-Dependencies, Token-Permissions, Vulnerabilities | 10 | nothing to do |
 | CI-Tests | 9 | one old merged PR had no CI test; time will fix it |
-| Dependency-Update-Tool | 0 | mended: `.github/dependabot.yml` (actions, base image). Nimble is not read by Dependabot; Nim packages are pinned in `tools/ci.py` |
+| Dependency-Update-Tool | 0 | mended with `.github/dependabot.yml` (actions, base image); since 2026-12-21 the tool is Renovate (`renovate.json`), because Dependabot cannot read nimble. The Nim packages are pinned in `tools/ci.py` |
 | Security-Policy | 0 | mended: `SECURITY.md` |
 | SAST | 0 | **stays.** CodeQL does not read Nim; the sanitizers of the fuzz targets and the compiler warnings-as-errors are what runs |
 | CII-Best-Practices | 0 | open: the project is not on bestpractices.dev yet (a separate task, see the badge rule) |

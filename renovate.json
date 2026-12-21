@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices"],
+  "customManagers": [
+    {
+      "description": "The Nim packages that kubik is built from, pinned by commit (main branch): DEPS in tools/ci.py and the requires line of kubik.nimble. Renovate has no manager for nimble. The same repository in both files goes into one branch.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tools/ci\\.py$/", "/^kubik\\.nimble$/"],
+      "matchStrings": [
+        "\"(?<packageName>https://github\\.com/zystem/nim-(?:kubeclient|bearssl-tls|yyjson))\", \"(?<currentDigest>[0-9a-f]{40})\"",
+        "requires \"(?<packageName>https://github\\.com/zystem/nim-(?:kubeclient|bearssl-tls|yyjson))#(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "depNameTemplate": "{{{packageName}}}",
+      "datasourceTemplate": "git-refs",
+      "currentValueTemplate": "main"
+    },
+    {
+      "description": "The same for zystem/nim-bearssl, whose default branch is master.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tools/ci\\.py$/", "/^kubik\\.nimble$/"],
+      "matchStrings": [
+        "\"(?<packageName>https://github\\.com/zystem/nim-bearssl)\", \"(?<currentDigest>[0-9a-f]{40})\"",
+        "requires \"(?<packageName>https://github\\.com/zystem/nim-bearssl)#(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "depNameTemplate": "{{{packageName}}}",
+      "datasourceTemplate": "git-refs",
+      "currentValueTemplate": "master"
+    }
+  ]
+}

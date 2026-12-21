@@ -10,7 +10,7 @@ themselves are in [tools/ci.py](../tools/ci.py) (`DEPS`, `NIM_VERSION`, `NIM_SHA
 | Nim 2.4.0 (the language needs 2.2 or newer) | the compiler | nim-lang.org, the `linux_x64` archive | version and SHA-256 in `tools/ci.py`; the download is refused on a different hash |
 | `kubeclient` | the Kubernetes client (kubeconfig, requests, pages) | `zystem/nim-kubeclient` | a commit, in `kubik.nimble` and in `tools/ci.py` |
 | `bearssl_tls`, `bearssl` | TLS 1.2 and 1.3 | `zystem/nim-bearssl-tls`, `zystem/nim-bearssl` (a fork of BearSSL) | a commit each, in `tools/ci.py` |
-| `yyjson` | the one JSON reader (`jsonsafe`) | `zystem/nim-yyjson` (a wrapper of the C library yyjson), v1.0.0 | a commit, in `tools/ci.py` |
+| `yyjson` | the one JSON reader (`jsonsafe`) | `zystem/nim-yyjson` (a wrapper of the C library yyjson) | a commit, in `tools/ci.py` |
 | `unittest2` 0.3.0 | the tests only | its git repository | a commit in `tools/ci.py` (`UNITTEST2_COMMIT`); the exact version in `kubik.nimble` |
 | GitHub Actions of the workflows | CI and the release | the actions' repositories | each by commit hash, with its version in a comment |
 | The base image of ClusterFuzzLite | the fuzz build | OSS-Fuzz base builder | by digest in `.clusterfuzzlite/Dockerfile` |
@@ -31,10 +31,15 @@ fixed directory (see [releasing.md](releasing.md)).
 
 ## How it is tracked
 
-- **Actions and the base image:** Dependabot ([.github/dependabot.yml](../.github/dependabot.yml)) opens a weekly pull
-  request; it is merged only when the checks pass.
-- **The Nim packages and Nim itself:** **no tool tracks them.** Dependabot does not read nimble files. The maintainer
-  looks at the repositories of the packages when one of them is released, and a new pin is one pull request that changes `kubik.nimble` and `tools/ci.py` together.
+- **One tool: Renovate** ([renovate.json](../renovate.json)); Dependabot is not used (it cannot read nimble). It opens
+  pull requests for the actions (their hashes, with the version in a comment, including the `zystem/ci` workflows), the
+  base image of the fuzz build (its digest) and, by a custom manager, the four Nim packages (`kubeclient`,
+  `bearssl_tls`, `bearssl`, `yyjson`: the commit in `tools/ci.py` and, for `kubeclient`, in `kubik.nimble`, in one
+  branch). A pull request is merged only when the checks pass. **Not run yet:** a Renovate pull request for the Nim
+  packages (the configuration was written 2026-12-21; the first run shows whether the manager matches).
+- **Not tracked by a tool:** Nim itself (its version and the SHA-256 of its archive, `NIM_VERSION` and `NIM_SHA256` in
+  `tools/ci.py`) and `unittest2`: both are changed by hand. The maintainer looks at them when a release of either is
+  announced.
 - **Weekly:** the OpenSSF Scorecard run ([scorecard.md](scorecard.md)) shows pinning and update-tool findings.
 - **Not run:** a lookup of the pinned packages in an advisory database (OSV or GitHub advisories) and a check that
   every pin is the newest one. It is on the [roadmap](roadmap.md) as a scheduled job.
