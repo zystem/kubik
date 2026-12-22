@@ -3,6 +3,11 @@
 Versions follow `X.Y.Z`; before 1.0.0 anything may change between minor versions. The release notes of a
 version are its section below.
 
+## Unreleased
+
+- Renovate replaces Dependabot (`renovate.json`): it also updates the pinned Nim packages. The scorecard and dco
+  workflows call the shared workflows of `zystem/ci` v0.1.1.
+
 ## 0.1.2 - 2026-12-21
 
 The first release with an SBOM. No change of behaviour was made on purpose: the source was reformatted by `nimpretty`

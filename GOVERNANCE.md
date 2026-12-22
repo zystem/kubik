@@ -30,7 +30,7 @@ maintainer. What each task needs, and who can do it:
 | create, close, label and answer issues | write access | either |
 | merge a pull request | write access; the checks of `main` pass (branch protection: `test`, `fuzz`, `fuzz (address)`, `fuzz (undefined)`) | either |
 | make a release | write access to push a tag `vX.Y.Z`; the steps in [docs/releasing.md](docs/releasing.md); `release.yml` builds, signs the provenance with its own identity (GitHub artifact attestation) and publishes with the token of the run | either |
-| update the dependencies | Dependabot opens the pull requests; merge them | either |
+| update the dependencies | Renovate opens the pull requests; merge them | either |
 | change the settings, the branch protection, the security settings, give or take access | admin | the owner only |
 | read private vulnerability reports | admin | the owner only; see [SECURITY.md](SECURITY.md) |
 
