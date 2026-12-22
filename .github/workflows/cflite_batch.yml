@@ -1,12 +1,10 @@
-# ClusterFuzzLite, the long run: one hour in all, shared by the targets, once a week
-# (and by hand). It reports the seconds that really ran. The corpus it finds is a build
-# artifact of the run; to keep it from run to run a storage repository would be
-# needed (`storage-repo`), which is not set up.
+# ClusterFuzzLite, the long run, BY HAND only. The weekly run moved to Buildbot (2026-12-22),
+# which calls `tools/fuzz.py` with a corpus that is kept from run to run; this workflow has no
+# stored corpus and starts from the seed corpus each time. The first Buildbot run passed on
+# 2026-12-21 (5 targets, 720 s each). One hour in all, shared by the targets.
 name: clusterfuzzlite-batch
 
 on:
-  schedule:
-    - cron: "37 3 * * 0"
   workflow_dispatch:
 
 permissions:

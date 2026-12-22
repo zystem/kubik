@@ -28,7 +28,11 @@ A finding is mended in the code and its input is added to `fuzz/corpus/<target>/
 
 ## ClusterFuzzLite
 
-[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all once a week. The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 checked against its SHA-256. `build.sh` is one line that calls `tools/fuzz.py`.
+[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all, by hand only (no schedule: the weekly long run is on Buildbot, below). The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 checked against its SHA-256. `build.sh` is one line that calls `tools/fuzz.py`.
+
+## The long run (Buildbot)
+
+The weekly long run is made by the maintainer's own Buildbot, not by GitHub: it calls `python3 -I tools/fuzz.py` with the flags above, keeps `--corpus` on the worker's volume from run to run, and keeps the JUnit file and logs as artifacts. A run of GitHub would start from the seed corpus each time and throw away what it found. The first run through the contract passed on 2026-12-21: 5 targets, 720 s requested and 721 s measured for each, no crash, no failing case (the JUnit copy was read on 2026-12-21). Not run: a corpus carried over from this run to the next (the second run), and a pull request that copies the grown corpus back into `fuzz/corpus/`.
 
 ## Found so far (2026-12-16)
 
@@ -42,7 +46,7 @@ A finding is mended in the code and its input is added to `fuzz/corpus/<target>/
 
 ## Not done, not run
 
-- Run 2026-12-20 on this machine with the contract flags: five targets, 50 s in all (10 s each), then a second run on the kept corpus (2 targets, 20 s); no crash, the corpus kept and merged, JUnit with the properties read back. The run of 2026-12-16 (before the contract): all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. A long run was **not done**.
+- Run 2026-12-20 on this machine with the contract flags: five targets, 50 s in all (10 s each), then a second run on the kept corpus (2 targets, 20 s); no crash, the corpus kept and merged, JUnit with the properties read back. The run of 2026-12-16 (before the contract): all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. The long run is on Buildbot (above).
 - The workflows of ClusterFuzzLite were **not run on GitHub**; the image and `build.sh` were built and run locally with the `compile` command of the base builder (address sanitizer).
-- No storage repository for the corpus of the long run; no OSS-Fuzz.
+- No OSS-Fuzz. The corpus of the long run is kept on the Buildbot worker, not in the repository.
 - Not fuzzed: command-line arguments, kubeconfig (read by kubeclient: its own project), the TLS and HTTP layer (kubeclient, BearSSL), the yyjson wrapper.
