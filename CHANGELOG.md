@@ -6,7 +6,7 @@ version are its section below.
 ## Unreleased
 
 - Renovate replaces Dependabot (`renovate.json`): it also updates the pinned Nim packages. The scorecard and dco
-  workflows call the shared workflows of `zystem/ci` v0.1.1.
+  workflows call the shared workflows of `zystem/ci` (v0.1.2).
 - The weekly long fuzz run moved from GitHub (`cflite_batch.yml`, now by hand only) to Buildbot with a kept corpus.
 
 ## 0.1.2 - 2026-12-21

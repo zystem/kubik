@@ -3,9 +3,10 @@
 Kind: explanation and record. The workflow is [.github/workflows/scorecard.yml](../.github/workflows/scorecard.yml):
 it runs on every push to `main`, when a branch rule changes, weekly (Monday 04:23 UTC) and by hand, publishes to
 scorecard.dev and uploads the SARIF result to code scanning. The job is the shared workflow `scorecard.yml` of
-[zystem/ci](https://github.com/zystem/ci), called by commit hash (v0.1.1, from 2026-12-21; before that the workflow
-held its own copy of the same steps); the caller grants the four permissions the job needs and no more. **Not run yet**
-through the shared workflow: the first run on `main` after this change shows whether it publishes the result as before.
+[zystem/ci](https://github.com/zystem/ci), called by commit hash (v0.1.2, from 2026-12-23; v0.1.1 before it; before that the workflow
+held its own copy of the same steps); the caller grants the four permissions the job needs and no more. The runs on `main` through the shared
+workflow (v0.1.1, 2026-12-21 and 2026-12-22) ended `success`. **Not checked:** that the result was published to scorecard.dev and the
+scores read; **not run:** the workflow at v0.1.2.
 
 ## First read, 2026-12-16 (Scorecard v5 by hand, before the workflow existed): 5.4
 
