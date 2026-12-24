@@ -1,6 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:best-practices"],
+  "extends": ["config:best-practices", "github>zystem/renovatebot:nim"],
+  "timezone": "UTC",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 5,
   "customManagers": [
     {
       "description": "The Nim packages that kubik is built from, pinned by commit (main branch): DEPS in tools/ci.py and the requires line of kubik.nimble. Renovate has no manager for nimble. The same repository in both files goes into one branch.",
