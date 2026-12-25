@@ -130,13 +130,17 @@ def write_junit(path, rows, total, minimum):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--install-nim", type=Path, help="download the pinned Nim into DIR (as tools/ci.py does)")
+    ap.add_argument("--from-image", action="store_true", help="with --install-nim: copy Nim out of the pinned image with docker (tools/ci.py)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--min", type=float, default=0.0)
     ap.add_argument("--xml")
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     ci = load_ci()
-    nim = str(ci.install_nim(a.install_nim.resolve())) if a.install_nim else "nim"
+    if a.from_image and not a.install_nim:
+        ap.error("--from-image needs --install-nim DIR")
+    get_nim = ci.install_nim_from_image if a.from_image else ci.install_nim
+    nim = str(get_nim(a.install_nim.resolve())) if a.install_nim else "nim"
     unittest2 = ci.fetch_unittest2(ci.BUILD / "deps" / "unittest2")
     packages = []
     for name, repo, commit, src in ci.DEPS:

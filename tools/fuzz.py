@@ -18,7 +18,7 @@ Exit 0 only when no target failed and each one measured at least 90 % of its sec
 Before an AddressSanitizer run it stops when vm.mmap_rnd_bits is above 28. The network
 is used before the fuzzing only, to fetch the pinned yyjson (and Nim with --install-nim).
 Other options: --targets a,b, --build-only [--out DIR] (for ClusterFuzzLite),
---nim PATH | --install-nim DIR, --install-only.
+--nim PATH | --install-nim DIR [--from-image], --install-only.
 A target is fuzz/f_<name>.nim; its seed corpus is a part of the repository (every
 finding is added there as a regression input). The log of each target is
 build/fuzz/<target>.log. Nothing is switched off: AddressSanitizer,
@@ -86,9 +86,10 @@ def fetch_deps() -> None:
             ci.fetch_git(CACHE / "deps" / name, repo, commit)
 
 
-def install_nim(dest: Path) -> str:
-    """Nim as tools/ci.py installs it (the same version, checked against its SHA-256)."""
-    return str(load_ci().install_nim(dest.resolve()))
+def install_nim(dest: Path, from_image: bool = False) -> str:
+    """Nim as tools/ci.py installs it (the same version, checked against its SHA-256; or, with from_image, from the pinned image)."""
+    ci = load_ci()
+    return str((ci.install_nim_from_image if from_image else ci.install_nim)(dest.resolve()))
 
 
 def export(name: str, exe: Path, out: Path) -> None:
@@ -222,12 +223,15 @@ def main() -> int:
     ap.add_argument("--build-only", action="store_true")
     ap.add_argument("--nim", default="nim")
     ap.add_argument("--install-nim", type=Path)
+    ap.add_argument("--from-image", action="store_true", help="with --install-nim: copy Nim out of the pinned image with docker, not from nim-lang.org")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--install-only", action="store_true", help="install Nim (--install-nim), fetch the packages and stop")
     a = ap.parse_args()
     global CACHE
     CACHE = a.cache.resolve()
-    nim = install_nim(a.install_nim) if a.install_nim else a.nim
+    if a.from_image and not a.install_nim:
+        ap.error("--from-image needs --install-nim DIR")
+    nim = install_nim(a.install_nim, a.from_image) if a.install_nim else a.nim
     fetch_deps()      # the only use of the network: the pinned yyjson, before the fuzzing
     if a.install_only:
         print(f"fuzz: Nim is {nim}")

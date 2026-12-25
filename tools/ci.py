@@ -2,10 +2,13 @@
 """Build kubik and run its tests, as CI does; the verdict comes from JUnit XML
 files, read with an XML parser, and from the exit status of every program.
 
-    python3 -I tools/ci.py [--install-nim DIR] [--unittest2 DIR]
+    python3 -I tools/ci.py [--install-nim DIR [--from-image]] [--unittest2 DIR]
 
 --install-nim DIR  download Nim NIM_VERSION into DIR (checked against its
                    SHA-256 below) and use it; without it `nim` from PATH.
+--from-image       with --install-nim: take the same Nim from NIM_IMAGE (the
+                   mirror of the upstream image, by digest) with `docker`, not
+                   from nim-lang.org. The files are the same (see NIM_BIN_SHA256).
 --unittest2 DIR    a checkout of nim-unittest2 to build with; without it the
                    commit pinned below is fetched into build/deps/unittest2.
 
@@ -38,6 +41,10 @@ from pathlib import Path
 NIM_VERSION = "2.4.0"
 NIM_SHA256 = "23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743"
 NIM_URL = f"https://nim-lang.org/download/nim-{NIM_VERSION}-linux_x64.tar.xz"
+# The same Nim from the mirror of the upstream image (github.com/zystem/nim-alpine, `nim-upstream`), pinned by digest:
+# /opt/nim of it holds the same 9787 files as the archive above (compared 2026-12-25), so bin/nim has this SHA-256.
+NIM_IMAGE = "ghcr.io/zystem/nim-upstream:2.4.0@sha256:90010b41fe07ef09c9f489062cf04e5b7cbbeeafb03d90058588deab46f2798c"
+NIM_BIN_SHA256 = "dd330b8d6c97520f0c27b28390ca22525e3e74d62c5e401e1ed5c619fb9e79cf"
 UNITTEST2_REPO = "https://github.com/status-im/nim-unittest2"
 UNITTEST2_COMMIT = "19701632b4f287b3012a5e435a9d829b0f66c605"   # 0.3.0, as kubik.nimble requires
 TEST_TIMEOUT = 600          # seconds per program
@@ -80,6 +87,30 @@ def install_nim(dest: Path) -> Path:
     archive.unlink()
     if not nim.exists():
         sys.exit(f"ci: {nim} not found in the archive")
+    return nim
+
+
+def install_nim_from_image(dest: Path, image: str = NIM_IMAGE, docker: str = "docker") -> Path:
+    """The same Nim as install_nim, copied out of the pinned image (no download from nim-lang.org).
+    The digest in `image` pins the files; bin/nim is checked against NIM_BIN_SHA256 as well."""
+    nim = dest / f"nim-{NIM_VERSION}" / "bin" / "nim"
+    if nim.exists():
+        return nim
+    dest.mkdir(parents=True, exist_ok=True)
+    run([docker, "pull", "--quiet", "--platform", "linux/amd64", "--", image], stdout=sys.stderr)
+    made = subprocess.run([docker, "create", "--platform", "linux/amd64", "--", image], check=True, capture_output=True, text=True)
+    cid = made.stdout.strip()
+    try:
+        run([docker, "cp", "--", f"{cid}:/opt/nim", str(dest / f"nim-{NIM_VERSION}")])
+    finally:
+        subprocess.run([docker, "rm", "--", cid], capture_output=True)
+    if not nim.exists():
+        shutil.rmtree(dest / f"nim-{NIM_VERSION}", ignore_errors=True)
+        sys.exit(f"ci: {nim} not found in {image}")
+    digest = hashlib.sha256(nim.read_bytes()).hexdigest()
+    if digest != NIM_BIN_SHA256:
+        shutil.rmtree(dest / f"nim-{NIM_VERSION}", ignore_errors=True)
+        sys.exit(f"ci: bin/nim of {image}: SHA-256 {digest}, expected {NIM_BIN_SHA256}")
     return nim
 
 
@@ -147,11 +178,15 @@ def write_junit(path: Path, suite: str, results: list) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--install-nim", type=Path)
+    ap.add_argument("--from-image", action="store_true", help="with --install-nim: copy Nim out of NIM_IMAGE with docker")
     ap.add_argument("--unittest2", type=Path)
     a = ap.parse_args()
 
     BUILD.mkdir(exist_ok=True)
-    nim = str(install_nim(a.install_nim.resolve())) if a.install_nim else "nim"
+    if a.from_image and not a.install_nim:
+        sys.exit("ci: --from-image needs --install-nim DIR")
+    get_nim = install_nim_from_image if a.from_image else install_nim
+    nim = str(get_nim(a.install_nim.resolve())) if a.install_nim else "nim"
     unittest2 = a.unittest2.resolve() if a.unittest2 else fetch_unittest2(BUILD / "deps" / "unittest2")
     strict = [f"--warningAsError:{n}:on" for n in STRICT_WARNINGS]
     # the packages the program needs, fetched by commit: the tests build with them too (yyjson reads the JSON)
@@ -236,7 +271,7 @@ def main() -> int:
             failed["smoke_screen"] = problems
 
     # the tests of our own tools: each program writes its own JUnit file
-    for key, script in (("release_tools", "test_release.py"), ("style_tools", "test_style.py"), ("coverage_tools", "test_coverage.py")):
+    for key, script in (("release_tools", "test_release.py"), ("style_tools", "test_style.py"), ("coverage_tools", "test_coverage.py"), ("nim_image_tools", "test_nim_image.py")):
         xml = BUILD / f"{key}.xml"
         xml.unlink(missing_ok=True)
         print(f"+ python3 -I tools/{script}", flush=True)
@@ -263,7 +298,7 @@ def main() -> int:
     for name, problems in failed.items():
         for p in problems:
             print(f"ci: FAIL {name}: {p}")
-    total = len(tests) + 7
+    total = len(tests) + 8
     print(f"ci: {total - len(failed)} of {total} programs passed")
     return 1 if failed else 0
 
