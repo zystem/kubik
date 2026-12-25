@@ -28,7 +28,7 @@ A finding is mended in the code and its input is added to `fuzz/corpus/<target>/
 
 ## ClusterFuzzLite
 
-[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all, by hand only (no schedule: the weekly long run is on Buildbot, below). The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 checked against its SHA-256. `build.sh` is one line that calls `tools/fuzz.py`.
+[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all, by hand only (no schedule: the weekly long run is on Buildbot, below). The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 copied from the mirror image `nim-upstream` (by digest). `build.sh` is one line that calls `tools/fuzz.py`.
 
 ## The long run (Buildbot)
 
