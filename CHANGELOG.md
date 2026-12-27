@@ -8,7 +8,7 @@ version are its section below.
 - The CI jobs and the ClusterFuzzLite image take Nim 2.4.0 from the mirror image `ghcr.io/zystem/nim-upstream` (by digest;
   `--from-image`), not from nim-lang.org. The release build still uses the archive (its SHA-256 is part of the repeatable build).
 - Renovate replaces Dependabot (`renovate.json`): it also updates the pinned Nim packages. The scorecard and dco
-  workflows call the shared workflows of `zystem/ci` (v0.1.2).
+  workflows call the shared workflows of `zystem/ci` (v0.1.3).
 - `docs/scorecard.md`: the third read of the Scorecard (7.4, 2026-12-24).
 - The weekly long fuzz run moved from GitHub (`cflite_batch.yml`, now by hand only) to Buildbot with a kept corpus.
 
