@@ -29,6 +29,7 @@ failed, had an error or was skipped. Exit status 0 only when all passed.
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,18 @@ NIM_SHA256 = "23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743"
 NIM_URL = f"https://nim-lang.org/download/nim-{NIM_VERSION}-linux_x64.tar.xz"
 # The same Nim from the mirror of the upstream image (github.com/zystem/nim-alpine, `nim-upstream`), pinned by digest:
 # /opt/nim of it holds the same 9787 files as the archive above (compared 2026-12-25), so bin/nim has this SHA-256.
-NIM_IMAGE = "ghcr.io/zystem/nim-upstream:2.4.0@sha256:90010b41fe07ef09c9f489062cf04e5b7cbbeeafb03d90058588deab46f2798c"
+# The image is written once, in the `COPY --from=` line of .clusterfuzzlite/Dockerfile, where Renovate moves it;
+# this file reads it from there. NIM_BIN_SHA256, NIM_VERSION and NIM_SHA256 are not moved by Renovate: after a new image
+# the test in tools/test_nim_image.py and the check of bin/nim fail until they are changed by hand.
+def _nim_image_of_the_dockerfile() -> str:
+    text = (Path(__file__).resolve().parent.parent / ".clusterfuzzlite" / "Dockerfile").read_text()
+    found = re.findall(r"^COPY --from=(ghcr\.io/zystem/nim-upstream:\S+@sha256:[0-9a-f]{64}) ", text, re.M)
+    if len(found) != 1:
+        sys.exit(f"ci: .clusterfuzzlite/Dockerfile must have exactly one `COPY --from=ghcr.io/zystem/nim-upstream:...@sha256:...` line, found {len(found)}")
+    return found[0]
+
+
+NIM_IMAGE = _nim_image_of_the_dockerfile()
 NIM_BIN_SHA256 = "dd330b8d6c97520f0c27b28390ca22525e3e74d62c5e401e1ed5c619fb9e79cf"
 UNITTEST2_REPO = "https://github.com/status-im/nim-unittest2"
 UNITTEST2_COMMIT = "19701632b4f287b3012a5e435a9d829b0f66c605"   # 0.3.0, as kubik.nimble requires

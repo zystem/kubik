@@ -33,13 +33,15 @@ fixed directory (see [releasing.md](releasing.md)).
 
 - **One tool: Renovate** ([renovate.json](../renovate.json)); Dependabot is not used (it cannot read nimble). It opens
   pull requests for the actions (their hashes, with the version in a comment, including the `zystem/ci` workflows), the
-  base image of the fuzz build (its digest) and, by a custom manager, the four Nim packages (`kubeclient`,
+  base image of the fuzz build (its digest), the Nim mirror image (its tag and digest, in the `COPY --from=` line of
+  `.clusterfuzzlite/Dockerfile`, which `tools/ci.py` reads, so it is written once) and, by a custom manager, the four Nim packages (`kubeclient`,
   `bearssl_tls`, `bearssl`, `yyjson`: the commit in `tools/ci.py` and, for `kubeclient`, in `kubik.nimble`, in one
   branch). A pull request is merged only when the checks pass. **Not run yet:** a Renovate pull request for the Nim
   packages (the configuration was written 2026-12-21; the first run shows whether the manager matches).
-- **Not tracked by a tool:** Nim itself (its version, the SHA-256 of its archive and the digest of the mirror image: `NIM_VERSION`, `NIM_SHA256`,
-  `NIM_IMAGE`, `NIM_BIN_SHA256` in `tools/ci.py`, and the digest in `.clusterfuzzlite/Dockerfile`) and `unittest2`: both are changed by hand. The maintainer looks at them when a release of either is
-  announced.
+- **Not tracked by a tool:** the files that go with a new Nim (`NIM_VERSION`, `NIM_SHA256` of the archive and `NIM_BIN_SHA256` in
+  `tools/ci.py`: Renovate cannot compute a hash of a file inside an image) and `unittest2`: both are changed by hand. A Renovate pull
+  request for a new Nim image fails the test `tools/test_nim_image.py` and the check of `bin/nim` until they are changed; the
+  maintainer does that in the same pull request. **Not run yet:** such a pull request (the first one shows whether it fails as written here).
 - **Weekly:** the OpenSSF Scorecard run ([scorecard.md](scorecard.md)) shows pinning and update-tool findings.
 - **Not run:** a lookup of the pinned packages in an advisory database (OSV or GitHub advisories) and a check that
   every pin is the newest one. It is on the [roadmap](roadmap.md) as a scheduled job.
