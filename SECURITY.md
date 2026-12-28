@@ -26,10 +26,12 @@ Written 2026-12-20, for the releases 0.1.0, 0.1.1 and 0.1.2 (before 1.0.0 anythi
 
 ## Verifying a release
 
-The release tags are signed with the maintainer's SSH key (`git tag -s`) from `v0.1.2`; `v0.1.0` and `v0.1.1` are not
-signed. The public key is in [docs/allowed_signers](docs/allowed_signers) (ed25519, fingerprint
-`SHA256:lW4afK66UsIcTD4xXiwz2vutEsLvEYqYk+pTx+MuPHo`) and in the maintainer's GitHub account as a signing key, so GitHub
-shows the tag as verified. To check it yourself:
+The release tags are signed with a maintainer's SSH key (`git tag -s`) from `v0.1.2`; `v0.1.0` and `v0.1.1` are not
+signed. The public keys are in [docs/allowed_signers](docs/allowed_signers) (ed25519): the owner's, fingerprint
+`SHA256:lW4afK66UsIcTD4xXiwz2vutEsLvEYqYk+pTx+MuPHo` (also in the owner's GitHub account as a signing key, so GitHub
+shows the tag as verified), and the second maintainer's, fingerprint `SHA256:CJ6sDaGpNVxXxgfEprcfe2dzmDGtEaJmmhc2vsnVSgU`,
+added 2026-12-28 so that she can sign a release when the owner cannot. **Not run:** no tag has been signed with the second key yet, so
+`git tag -v` has not been tried with it; the first tag she signs is checked before anyone relies on it. To check it yourself:
 
 ```bash
 git clone https://github.com/zystem/kubik && cd kubik

@@ -5,6 +5,8 @@ version are its section below.
 
 ## Unreleased
 
+- `docs/allowed_signers` holds the signing key of the second maintainer too, so that she can sign a release tag when the owner cannot
+  (not run: no tag has been signed with it yet).
 - The CI jobs and the ClusterFuzzLite image take Nim 2.4.0 from the mirror image `ghcr.io/zystem/nim-upstream` (by digest;
   `--from-image`), not from nim-lang.org. The release build still uses the archive (its SHA-256 is part of the repeatable build).
 - The mirror image of Nim is written once, in `.clusterfuzzlite/Dockerfile`; `tools/ci.py` reads it from there, so Renovate moves
