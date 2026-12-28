@@ -89,6 +89,12 @@ class NimImage(unittest.TestCase):
         self.assertRegex(ci.NIM_IMAGE, r"@sha256:[0-9a-f]{64}$")
         self.assertRegex(ci.NIM_BIN_SHA256, r"^[0-9a-f]{64}$")
 
+    def test_the_image_is_the_one_of_the_dockerfile_and_has_the_version_of_nim_version(self):
+        dockerfile = (Path(ci.__file__).resolve().parent.parent / ".clusterfuzzlite" / "Dockerfile").read_text()
+        self.assertEqual(dockerfile.count(ci.NIM_IMAGE), 1)
+        # A new image from Renovate must come with a new NIM_VERSION, NIM_SHA256 and NIM_BIN_SHA256 (by hand).
+        self.assertEqual(ci.NIM_IMAGE.split(":")[1].split("@")[0], ci.NIM_VERSION)
+
 
 class Runner(unittest.TextTestResult):
     def __init__(self, *a, **kw):
