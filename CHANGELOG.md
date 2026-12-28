@@ -15,6 +15,8 @@ version are its section below.
   workflows call the shared workflows of `zystem/ci` (v0.1.3).
 - `docs/scorecard.md`: the third read of the Scorecard (7.4, 2026-12-24).
 - The weekly long fuzz run moved from GitHub (`cflite_batch.yml`, now by hand only) to Buildbot with a kept corpus.
+- The weekly long fuzz run is made by CiNim (trigger `fuzz-kubik-weekly`; first run 2026-12-26, no crash), not by Buildbot, which was removed
+  on 2026-12-27. `docs/fuzzing.md`, `cflite_batch.yml` and `tools/fuzz.py` say so.
 
 ## 0.1.2 - 2026-12-21
 

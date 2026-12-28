@@ -28,11 +28,11 @@ A finding is mended in the code and its input is added to `fuzz/corpus/<target>/
 
 ## ClusterFuzzLite
 
-[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all, by hand only (no schedule: the weekly long run is on Buildbot, below). The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 copied from the mirror image `nim-upstream` (by digest). `build.sh` is one line that calls `tools/fuzz.py`.
+[cflite_pr.yml](../.github/workflows/cflite_pr.yml) fuzzes every pull request for 5 minutes (code-change mode); [cflite_batch.yml](../.github/workflows/cflite_batch.yml) runs one hour in all, by hand only (no schedule: the weekly long run is on CiNim, below). The image is [.clusterfuzzlite/Dockerfile](../.clusterfuzzlite/Dockerfile): the OSS-Fuzz base builder (pinned by digest) and Nim 2.4.0 copied from the mirror image `nim-upstream` (by digest). `build.sh` is one line that calls `tools/fuzz.py`.
 
-## The long run (Buildbot)
+## The long run (CiNim)
 
-The weekly long run is made by the maintainer's own Buildbot, not by GitHub: it calls `python3 -I tools/fuzz.py` with the flags above, keeps `--corpus` on the worker's volume from run to run, and keeps the JUnit file and logs as artifacts. A run of GitHub would start from the seed corpus each time and throw away what it found. The first run through the contract passed on 2026-12-21: 5 targets, 720 s requested and 721 s measured for each, no crash, no failing case (the JUnit copy was read on 2026-12-21). Not run: a corpus carried over from this run to the next (the second run), and a pull request that copies the grown corpus back into `fuzz/corpus/`.
+The weekly long run is made by CiNim, the maintainer's own CI (the trigger `fuzz-kubik-weekly`), not by GitHub: it calls `python3 -I tools/fuzz.py` with the flags above, keeps `--corpus` from run to run, and keeps the JUnit file and logs of each run. A run of GitHub would start from the seed corpus each time and throw away what it found. The long run was made by a Buildbot until it was removed on 2026-12-27; the first run through the contract passed there on 2026-12-21, and its corpus was imported into CiNim. The first CiNim run passed on 2026-12-26 (run `s1_1k3gd3skhhp`, 3600 s in all, the sanitize profile): 5 targets, 720 s requested and 721 s measured for each, no crash, no failing case (JUnit read by CiNim's session, as it told us; not read by this one). The corpus was restored with 13 274 files and saved with 16 335. `f_floor` made only 40 570 runs in those 721 s (about 56 a second); measured here on 2026-12-26, it does about 390 a second against 37 000 for `f_metrics`, because it decodes and encodes the document twice and ASan makes the many small allocations slow (a plain build does a round in 21 µs); it was left as it is. Not run: a second weekly run on CiNim, and a pull request that copies the grown corpus back into `fuzz/corpus/`.
 
 ## Found so far (2026-12-16)
 
@@ -46,7 +46,7 @@ The weekly long run is made by the maintainer's own Buildbot, not by GitHub: it 
 
 ## Not done, not run
 
-- Run 2026-12-20 on this machine with the contract flags: five targets, 50 s in all (10 s each), then a second run on the kept corpus (2 targets, 20 s); no crash, the corpus kept and merged, JUnit with the properties read back. The run of 2026-12-16 (before the contract): all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. The long run is on Buildbot (above).
+- Run 2026-12-20 on this machine with the contract flags: five targets, 50 s in all (10 s each), then a second run on the kept corpus (2 targets, 20 s); no crash, the corpus kept and merged, JUnit with the properties read back. The run of 2026-12-16 (before the contract): all five targets, 60 s each after replaying the corpus, no crash; the unit tests (19 programs) pass. The long run is on CiNim (above).
 - The workflows of ClusterFuzzLite were **not run on GitHub**; the image and `build.sh` were built and run locally with the `compile` command of the base builder (address sanitizer).
-- No OSS-Fuzz. The corpus of the long run is kept on the Buildbot worker, not in the repository.
+- No OSS-Fuzz. The corpus of the long run is kept by CiNim (a backup copy of the last Buildbot corpus exists elsewhere), not in the repository. Not checked: where CiNim keeps it.
 - Not fuzzed: command-line arguments, kubeconfig (read by kubeclient: its own project), the TLS and HTTP layer (kubeclient, BearSSL), the yyjson wrapper.
