@@ -3,7 +3,7 @@
 
     python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR --cache DIR --junit FILE
 
-The contract that every runner (Buildbot, CiNim, the pull request job) calls:
+The contract that every runner (CiNim, the pull request job; a Buildbot did before 2026-12-27) calls:
   --seconds N   in all; divided equally among the targets
   --corpus DIR  kept between runs; DIR/<target>/ is seeded from fuzz/corpus/<target>/ when
                 empty, fuzzed in, and merged at the end (libFuzzer -merge=1)
