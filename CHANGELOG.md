@@ -5,6 +5,8 @@ version are its section below.
 
 ## Unreleased
 
+- Renovate has no schedule any more (it was `before 6am on monday`, copied from a template with no reason): the bot opens its pull
+  requests at once, at most five at a time. Not run: the first run after the merge.
 - `docs/allowed_signers` holds the signing key of the second maintainer too, so that she can sign a release tag when the owner cannot
   (not run: no tag has been signed with it yet).
 - The CI jobs and the ClusterFuzzLite image take Nim 2.4.0 from the mirror image `ghcr.io/zystem/nim-upstream` (by digest;
