@@ -6,6 +6,6 @@ FROM gcr.io/oss-fuzz-base/base-builder@sha256:537cfa3365da273fdf71647f1a3d88da11
 COPY . $SRC/kubik
 COPY .clusterfuzzlite/build.sh $SRC/build.sh
 WORKDIR $SRC/kubik
-COPY --from=ghcr.io/zystem/nim-upstream:2.4.0@sha256:90010b41fe07ef09c9f489062cf04e5b7cbbeeafb03d90058588deab46f2798c /opt/nim /opt/nim/nim-2.4.0
+COPY --from=ghcr.io/zystem/nim-upstream:2.4.4@sha256:b1a122dab489df93c0d16aaf3875933f756f8241e3e4932296d7727b26b0a127 /opt/nim /opt/nim/nim-2.4.0
 RUN python3 -I tools/fuzz.py --nim /opt/nim/nim-2.4.0/bin/nim --install-only
 ENV NIM=/opt/nim/nim-2.4.0/bin/nim
