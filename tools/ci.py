@@ -71,7 +71,7 @@ DEPS = [
     ("kubeclient", "https://github.com/zystem/nim-kubeclient", "1aa9079a7d4cfae09dfa9d01f57bac89f890fd48", "src"),
     ("bearssl_tls", "https://github.com/zystem/nim-bearssl-tls", "411348fc98657ac273338b5606151228d5ab35ec", "src"),
     ("bearssl", "https://github.com/zystem/nim-bearssl", "6013a42985b057d32fbbb5b270806ca6d106453d", ""),
-    ("yyjson", "https://github.com/zystem/nim-yyjson", "568ac42ca4cf59fa3ce60454699a535c2837ae4b", "src"),
+    ("yyjson", "https://github.com/zystem/nim-yyjson", "6f5068894d17f8a3e4718f723007991ba9e1d143", "src"),
 ]
 STRICT_WARNINGS = "Deprecated UnusedImport XIsNeverRead UnreachableCode ResultShadowed GcUnsafe".split()
 
