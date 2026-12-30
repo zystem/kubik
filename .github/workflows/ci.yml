@@ -1,5 +1,5 @@
 # Build and test on every pull request and on main: tools/ci.py builds every
-# tests/t_*.nim and the prototype with Nim 2.4.0 and decides from the JUnit XML
+# tests/t_*.nim and the prototype with Nim 2.4.4 and decides from the JUnit XML
 # files and the exit statuses. Nim comes from the mirror image ghcr.io/zystem/nim-upstream by digest
 # (`--from-image`), not from nim-lang.org, whose outage failed the jobs on 2026-12-25.
 name: ci
