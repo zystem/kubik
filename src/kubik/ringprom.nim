@@ -252,7 +252,7 @@ proc readTerminations*(fetch: Fetch, cfg: PromConfig): seq[Termination] =
       if idx == 0:
         var code = 0
         try: code = parseInt(l{"exit_code"}.getStr)
-        except ValueError: discard
+        except ValueError: code = 0
         t = Termination(ns: ns, pod: pod, container: l{"container"}.getStr,
                         reason: l{"reason"}.getStr, uid: l{"uid"}.getStr,
                         qos: l{"qos"}.getStr, node: l{"node"}.getStr, exitCode: code,

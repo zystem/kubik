@@ -5,6 +5,11 @@ version are its section below.
 
 ## Unreleased
 
+- nim-analyzer runs on `src/kubik.nim` on every pull request and on `main` (`.github/workflows/nim-analyzer.yml`, the shared workflow of
+  `zystem/ci` v0.1.5; image 0.3.2 pinned inside it; the packages are put in place by `tools/analyzer_deps.py` from the pins of
+  `tools/ci.py`). The first run, here with the same image, found 5 `NA008 empty-except` (`evict.nim`, `floorclient.nim` twice,
+  `floorlower.nim`, `ringprom.nim`); each handler now sets its fallback value, with the same behaviour as before, and the run
+  finds nothing (15 test cases, 0 failures). Not run: the workflow on GitHub; it is not yet a required check of `main`.
 - `docs/scorecard.md` and this file name `zystem/ci` v0.1.5 (the pins of `dco.yml` and `scorecard.yml` were moved by Renovate on 2026-12-30;
   the two workflows did not change between v0.1.3 and v0.1.5). Not run: the scorecard workflow on v0.1.5.
 - Nim 2.4.0 → 2.4.4 (Renovate's pull request for the mirror image, with the three values it cannot compute changed by hand:

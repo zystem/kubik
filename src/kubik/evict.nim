@@ -37,7 +37,7 @@ proc statusMessage(body: string): string =
   try:
     let m = parseJsonText(body){"message"}.getStr
     result = if m.len > 100: m[0 ..< 100] & "..." else: m
-  except CatchableError: discard
+  except CatchableError: result = ""
 
 proc podPath*(ns, pod: string): string = "/api/v1/namespaces/" & ns & "/pods/" & pod
 

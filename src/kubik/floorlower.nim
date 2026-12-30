@@ -73,7 +73,7 @@ proc whoAmI*(send: Send): string =
     if r.code in [200, 201]:
       let name = at(parseJsonText(r.body), "status", "userInfo", "username").getStr
       if name.len > 0: return name
-  except CatchableError: discard
+  except CatchableError: return "unknown"
   "unknown"
 
 proc lowerFloor*(store: FloorStore, plan: LowerPlan, by: string, now: int64,
