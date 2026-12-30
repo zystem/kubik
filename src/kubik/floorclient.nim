@@ -66,13 +66,14 @@ proc base(st: FloorStore): string = "/api/v1/namespaces/" & st.namespace & "/con
 
 proc message(body: string): string =
   ## The `message` of a Status, or the start of whatever came back.
+  let start = body[0 ..< min(body.len, 200)]
   try:
     let j = parseJsonText(body)
     if j.kind == JObject and j.hasKey("message") and j["message"].kind == JString:
       return j["message"].getStr
   except CatchableError:
-    discard
-  body[0 ..< min(body.len, 200)]
+    return start
+  start
 
 proc call(st: FloorStore, meth: HttpMethod, path, body: string): Reply =
   try: st.send(meth, path, body)
@@ -185,7 +186,7 @@ proc save*(st: FloorStore, w: WorkloadRef, doc: FloorDoc, rv: string): SaveResul
   of 200, 201:
     var newRv = ""
     try: newRv = resourceVersionOf(parseJsonText(r.body))
-    except CatchableError: discard
+    except CatchableError: newRv = ""
     SaveResult(outcome: soOk, resourceVersion: newRv)
   of 409:
     SaveResult(outcome: soConflict, detail: message(r.body))

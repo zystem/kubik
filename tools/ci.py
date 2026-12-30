@@ -283,7 +283,7 @@ def main() -> int:
             failed["smoke_screen"] = problems
 
     # the tests of our own tools: each program writes its own JUnit file
-    for key, script in (("release_tools", "test_release.py"), ("style_tools", "test_style.py"), ("coverage_tools", "test_coverage.py"), ("nim_image_tools", "test_nim_image.py")):
+    for key, script in (("release_tools", "test_release.py"), ("style_tools", "test_style.py"), ("coverage_tools", "test_coverage.py"), ("nim_image_tools", "test_nim_image.py"), ("analyzer_deps_tools", "test_analyzer_deps.py")):
         xml = BUILD / f"{key}.xml"
         xml.unlink(missing_ok=True)
         print(f"+ python3 -I tools/{script}", flush=True)

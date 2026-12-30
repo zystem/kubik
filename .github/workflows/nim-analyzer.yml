@@ -1,0 +1,24 @@
+name: nim-analyzer
+
+# nim-analyzer (the static analyser of Nim code, image pinned by digest inside zystem/ci) on the program,
+# on every pull request and on main. SARIF goes to code scanning, the JUnit XML and the SARIF are kept as
+# the artifact `nim-analyzer`. The job is the shared workflow of zystem/ci, pinned by commit hash; a finding
+# is mended in the code (no rule, file or level is switched off). The packages the program imports are
+# fetched by tools/analyzer_deps.py from the pins of tools/ci.py.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  nim-analyzer:
+    permissions:
+      contents: read
+      security-events: write # the SARIF upload
+    uses: zystem/ci/.github/workflows/nim-analyzer.yml@390091a38afd23dffadd9974d1804ed102cf46e2 # v0.1.5
+    with:
+      project: src/kubik.nim
+      deps-script: tools/analyzer_deps.py

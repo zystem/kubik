@@ -47,6 +47,9 @@ A security problem is not a defect report: see [SECURITY.md](SECURITY.md).
   fails the check `test`. To format your change: `python3 -I tools/style.py --fix --nimpretty PATH-TO-NIMPRETTY`
   (`nimpretty` is in the `bin` folder of Nim; another version of Nim may format differently, so use the pinned one that
   `tools/ci.py --install-nim DIR` installs).
+- **Static analysis**: nim-analyzer runs on `src/kubik.nim` in the check `nim-analyzer` (`.github/workflows/nim-analyzer.yml`; the
+  packages come from `tools/analyzer_deps.py`, the pins of `tools/ci.py`). A finding is mended in the code, never switched off:
+  no rule, file or level is dropped, and an `except` that catches an error sets what the code falls back to.
 - **Coverage**: statement coverage of `src/` stays at 90 % or more (`tools/coverage.py`, the CI job `coverage`; see
   [docs/coverage.md](docs/coverage.md)). New code comes with tests that run it.
 - **Test results are XML** (JUnit), never read from console text. A check is never switched off to get green: a failing
