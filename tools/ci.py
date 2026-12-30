@@ -39,11 +39,11 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-NIM_VERSION = "2.4.0"
-NIM_SHA256 = "23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743"
+NIM_VERSION = "2.4.4"
+NIM_SHA256 = "8b6b8f7c633d2dd90051dbf22ab3b7cbac24a59d33dcf9a6426dceac2ac4ecd2"
 NIM_URL = f"https://nim-lang.org/download/nim-{NIM_VERSION}-linux_x64.tar.xz"
 # The same Nim from the mirror of the upstream image (github.com/zystem/nim-alpine, `nim-upstream`), pinned by digest:
-# /opt/nim of it holds the same 9787 files as the archive above (compared 2026-12-25), so bin/nim has this SHA-256.
+# /opt/nim of it holds the same 12070 entries (files, links, folders) as the archive above (compared 2026-12-30), so bin/nim has this SHA-256.
 # The image is written once, in the `COPY --from=` line of .clusterfuzzlite/Dockerfile, where Renovate moves it;
 # this file reads it from there. NIM_BIN_SHA256, NIM_VERSION and NIM_SHA256 are not moved by Renovate: after a new image
 # the test in tools/test_nim_image.py and the check of bin/nim fail until they are changed by hand.
@@ -56,7 +56,7 @@ def _nim_image_of_the_dockerfile() -> str:
 
 
 NIM_IMAGE = _nim_image_of_the_dockerfile()
-NIM_BIN_SHA256 = "dd330b8d6c97520f0c27b28390ca22525e3e74d62c5e401e1ed5c619fb9e79cf"
+NIM_BIN_SHA256 = "7ab3fff427a69ee144b3cd7070ede35e15b405ee86393e12acdb29d52ab2b78f"
 UNITTEST2_REPO = "https://github.com/status-im/nim-unittest2"
 UNITTEST2_COMMIT = "19701632b4f287b3012a5e435a9d829b0f66c605"   # 0.3.0, as kubik.nimble requires
 TEST_TIMEOUT = 600          # seconds per program

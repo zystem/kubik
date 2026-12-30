@@ -5,6 +5,9 @@ version are its section below.
 
 ## Unreleased
 
+- Nim 2.4.0 → 2.4.4 (Renovate's pull request for the mirror image, with the three values it cannot compute changed by hand:
+  `NIM_VERSION`, `NIM_SHA256` of the archive and `NIM_BIN_SHA256` of `bin/nim`). The archive of nim-lang.org and the image hold the
+  same 12070 entries (compared 2026-12-30). Not run: a release build with 2.4.4 (the next release is the first); the fuzz run on CiNim.
 - Renovate has no schedule any more (it was `before 6am on monday`, copied from a template with no reason): the bot opens its pull
   requests at once, at most five at a time. Not run: the first run after the merge.
 - `docs/allowed_signers` holds the signing key of the second maintainer too, so that she can sign a release tag when the owner cannot

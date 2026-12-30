@@ -7,7 +7,7 @@ themselves are in [tools/ci.py](../tools/ci.py) (`DEPS`, `NIM_VERSION`, `NIM_SHA
 
 | What | Used for | Where it comes from | How it is pinned |
 |---|---|---|---|
-| Nim 2.4.0 (the language needs 2.2 or newer) | the compiler | the CI jobs and the fuzz image: the mirror `ghcr.io/zystem/nim-upstream` of the upstream image (`/opt/nim`); the release and a developer's machine: the `linux_x64` archive of nim-lang.org | the image by digest (`NIM_IMAGE`) and the SHA-256 of its `bin/nim` (`NIM_BIN_SHA256`), or the SHA-256 of the archive (`NIM_SHA256`), all in `tools/ci.py`; a different hash is refused. The two sources hold the same 9787 files (compared 2026-12-25) |
+| Nim 2.4.4 (the language needs 2.2 or newer) | the compiler | the CI jobs and the fuzz image: the mirror `ghcr.io/zystem/nim-upstream` of the upstream image (`/opt/nim`); the release and a developer's machine: the `linux_x64` archive of nim-lang.org | the image by digest (`NIM_IMAGE`) and the SHA-256 of its `bin/nim` (`NIM_BIN_SHA256`), or the SHA-256 of the archive (`NIM_SHA256`), all in `tools/ci.py`; a different hash is refused. The two sources hold the same 12070 entries (files, links, folders; compared 2026-12-30 for 2.4.4) |
 | `kubeclient` | the Kubernetes client (kubeconfig, requests, pages) | `zystem/nim-kubeclient` | a commit, in `kubik.nimble` and in `tools/ci.py` |
 | `bearssl_tls`, `bearssl` | TLS 1.2 and 1.3 | `zystem/nim-bearssl-tls`, `zystem/nim-bearssl` (a fork of BearSSL) | a commit each, in `tools/ci.py` |
 | `yyjson` | the one JSON reader (`jsonsafe`) | `zystem/nim-yyjson` (a wrapper of the C library yyjson) | a commit, in `tools/ci.py` |
