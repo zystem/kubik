@@ -5,6 +5,8 @@ version are its section below.
 
 ## Unreleased
 
+- `docs/scorecard.md` and this file name `zystem/ci` v0.1.5 (the pins of `dco.yml` and `scorecard.yml` were moved by Renovate on 2026-12-30;
+  the two workflows did not change between v0.1.3 and v0.1.5). Not run: the scorecard workflow on v0.1.5.
 - Nim 2.4.0 → 2.4.4 (Renovate's pull request for the mirror image, with the three values it cannot compute changed by hand:
   `NIM_VERSION`, `NIM_SHA256` of the archive and `NIM_BIN_SHA256` of `bin/nim`). The archive of nim-lang.org and the image hold the
   same 12070 entries (compared 2026-12-30). Not run: a release build with 2.4.4 (the next release is the first); the fuzz run on CiNim.
@@ -17,7 +19,7 @@ version are its section below.
 - The mirror image of Nim is written once, in `.clusterfuzzlite/Dockerfile`; `tools/ci.py` reads it from there, so Renovate moves
   one line. `NIM_VERSION`, `NIM_SHA256` and `NIM_BIN_SHA256` stay by hand and a test fails until they match the new image.
 - Renovate replaces Dependabot (`renovate.json`): it also updates the pinned Nim packages. The scorecard and dco
-  workflows call the shared workflows of `zystem/ci` (v0.1.3).
+  workflows call the shared workflows of `zystem/ci` (v0.1.5 since 2026-12-30, by Renovate's pull request).
 - `docs/scorecard.md`: the third read of the Scorecard (7.4, 2026-12-24).
 - The weekly long fuzz run moved from GitHub (`cflite_batch.yml`, now by hand only) to Buildbot with a kept corpus.
 - The weekly long fuzz run is made by CiNim (trigger `fuzz-kubik-weekly`; first run 2026-12-26, no crash), not by Buildbot, which was removed
