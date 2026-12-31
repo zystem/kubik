@@ -27,6 +27,17 @@
       "depNameTemplate": "{{{packageName}}}",
       "datasourceTemplate": "git-refs",
       "currentValueTemplate": "master"
+    },
+    {
+      "description": "unittest2 (the tests only): the commit of UNITTEST2_COMMIT in tools/ci.py, with its version in the comment after it. The same dependency name as the requires line of kubik.nimble (the shared nim preset), so both files go into one branch and the commit moves with the version.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tools/ci\\.py$/"],
+      "matchStrings": [
+        "UNITTEST2_COMMIT = \"(?<currentDigest>[0-9a-f]{40})\"\\s+# (?<currentValue>\\d+\\.\\d+\\.\\d+), as kubik\\.nimble requires"
+      ],
+      "depNameTemplate": "unittest2",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>\\d+\\.\\d+\\.\\d+)$"
     }
   ]
 }

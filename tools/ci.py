@@ -58,7 +58,7 @@ def _nim_image_of_the_dockerfile() -> str:
 NIM_IMAGE = _nim_image_of_the_dockerfile()
 NIM_BIN_SHA256 = "7ab3fff427a69ee144b3cd7070ede35e15b405ee86393e12acdb29d52ab2b78f"
 UNITTEST2_REPO = "https://github.com/status-im/nim-unittest2"
-UNITTEST2_COMMIT = "19701632b4f287b3012a5e435a9d829b0f66c605"   # 0.3.0, as kubik.nimble requires
+UNITTEST2_COMMIT = "59ec288906efe3c2e422f1ab74d4f402a457069b"   # 0.3.2, as kubik.nimble requires
 TEST_TIMEOUT = 600          # seconds per program
 
 ROOT = Path(__file__).resolve().parent.parent

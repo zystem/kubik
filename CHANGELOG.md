@@ -5,6 +5,10 @@ version are its section below.
 
 ## Unreleased
 
+- unittest2 0.3.2 (Renovate's pull request for `kubik.nimble`, with the commit of `UNITTEST2_COMMIT` in `tools/ci.py` set by hand to the tag v0.3.2:
+  Renovate did not move it, so the tests had run on 0.3.0 although `kubik.nimble` asked for 0.3.1). The tests run with 0.3.2 from now on.
+  `renovate.json` has a manager for that commit now (same dependency name as the `requires` line, so one branch), and a test fails when
+  the version in the comment differs from the one `kubik.nimble` requires. Not run: a Renovate pull request of the new manager.
 - nim-analyzer runs on `src/kubik.nim` on every pull request and on `main` (`.github/workflows/nim-analyzer.yml`, the shared workflow of
   `zystem/ci` v0.1.5; image 0.3.2 pinned inside it; the packages are put in place by `tools/analyzer_deps.py` from the pins of
   `tools/ci.py`). The first run, here with the same image, found 5 `NA008 empty-except` (`evict.nim`, `floorclient.nim` twice,

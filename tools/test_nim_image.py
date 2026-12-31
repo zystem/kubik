@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Tests of tools/ci.py install_nim_from_image. Run: python3 -I tools/test_nim_image.py [--xml FILE]
+"""Tests of tools/ci.py install_nim_from_image and of its pins. Run: python3 -I tools/test_nim_image.py [--xml FILE]
 
 They use a stand-in for `docker` (a Python script that logs its calls and copies a prepared folder), so they need
 neither Docker nor the network; the real image is used by the CI jobs (`--from-image`)."""
 import argparse
 import hashlib
 import importlib.util
+import re
 import sys
 import tempfile
 import time
@@ -94,6 +95,16 @@ class NimImage(unittest.TestCase):
         self.assertEqual(dockerfile.count(ci.NIM_IMAGE), 1)
         # A new image from Renovate must come with a new NIM_VERSION, NIM_SHA256 and NIM_BIN_SHA256 (by hand).
         self.assertEqual(ci.NIM_IMAGE.split(":")[1].split("@")[0], ci.NIM_VERSION)
+
+    def test_the_unittest2_of_the_tests_is_the_version_kubik_nimble_requires(self):
+        # The comment after UNITTEST2_COMMIT names its version; Renovate moves it with `requires "unittest2 == X"` (renovate.json).
+        root = Path(ci.__file__).resolve().parent.parent
+        nimble = (root / "kubik.nimble").read_text()
+        required = re.search(r'requires "unittest2 == (\d+\.\d+\.\d+)"', nimble).group(1)
+        line = [l for l in (root / "tools" / "ci.py").read_text().splitlines() if l.startswith("UNITTEST2_COMMIT")]
+        self.assertEqual(len(line), 1)
+        self.assertIn(f'# {required}, as kubik.nimble requires', line[0])
+        self.assertRegex(ci.UNITTEST2_COMMIT, r"^[0-9a-f]{40}$")
 
 
 class Runner(unittest.TextTestResult):
