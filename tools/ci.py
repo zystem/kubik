@@ -70,7 +70,7 @@ BUILD = ROOT / "build"
 DEPS = [
     ("kubeclient", "https://github.com/zystem/nim-kubeclient", "ffc4bb791c1d2b8467b72ce33d30dd0f69f29bc2", "src"),
     ("bearssl_tls", "https://github.com/zystem/nim-bearssl-tls", "e6c1fa2f890fdbea16425d514c0f9439b6c9a2a0", "src"),
-    ("bearssl", "https://github.com/zystem/nim-bearssl", "6013a42985b057d32fbbb5b270806ca6d106453d", ""),
+    ("bearssl", "https://github.com/zystem/nim-bearssl", "66bf5b4e03fc3999bb32f2c0d1a328a6a680c2ad", ""),
     ("yyjson", "https://github.com/zystem/nim-yyjson", "6f5068894d17f8a3e4718f723007991ba9e1d143", "src"),
 ]
 STRICT_WARNINGS = "Deprecated UnusedImport XIsNeverRead UnreachableCode ResultShadowed GcUnsafe".split()
