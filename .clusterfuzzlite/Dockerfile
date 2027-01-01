@@ -2,7 +2,7 @@
 # the OSS-Fuzz base image (pinned by digest), and Nim 2.4.4 copied from the mirror of the
 # upstream Nim image (pinned by digest; the same files as the archive of nim-lang.org, so
 # there is no download from that site). tools/ci.py reads this line (NIM_IMAGE): the image is written only here.
-FROM gcr.io/oss-fuzz-base/base-builder@sha256:1adb339640ec21628528c1c83cb714059762cc8e678415aa6b0e8f2129b66501
+FROM gcr.io/oss-fuzz-base/base-builder@sha256:a8afac76d8d4c0a9df880108400a35421ba02a94fe6fe8bd6a11ce17bad5600f
 COPY . $SRC/kubik
 COPY .clusterfuzzlite/build.sh $SRC/build.sh
 WORKDIR $SRC/kubik
