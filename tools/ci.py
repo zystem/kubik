@@ -68,7 +68,7 @@ BUILD = ROOT / "build"
 # What the program itself needs (the same as `requires` of kubik.nimble and of kubeclient;
 # commits, not tags; Renovate moves them, see renovate.json). (name, repository, commit, folder of the sources inside it)
 DEPS = [
-    ("kubeclient", "https://github.com/zystem/nim-kubeclient", "0732f4effafc202c01384d5960268303375fa6ad", "src"),
+    ("kubeclient", "https://github.com/zystem/nim-kubeclient", "5716b00ce352f4cda8822f67afb7d8176385624a", "src"),
     ("bearssl_tls", "https://github.com/zystem/nim-bearssl-tls", "9994e7e4e4415dd93584c6c31eba72666372ffd7", "src"),
     ("bearssl", "https://github.com/zystem/nim-bearssl", "66bf5b4e03fc3999bb32f2c0d1a328a6a680c2ad", ""),
     ("yyjson", "https://github.com/zystem/nim-yyjson", "6f5068894d17f8a3e4718f723007991ba9e1d143", "src"),
